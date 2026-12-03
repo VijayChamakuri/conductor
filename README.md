@@ -185,11 +185,14 @@ Flags override the environment for that process. They are copied onto `RunStarte
 ```bash
 docker compose up -d --wait
 uv sync --all-groups
+git config core.hooksPath .githooks
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 uv run pytest
 ```
+
+`.githooks/pre-push` runs the same `uv run ruff check .` (and `ruff format --check`) as CI, so a test import that Ruff would reject on GitHub is rejected before the push.
 
 Pytest needs the database from `docker compose` (or any Postgres 16 with pgvector at `DATABASE_URL`). The suite does not call Anthropic, OpenAI, Groq, or Gemini. CI runs the same checks against a `pgvector/pgvector:pg16` service container.
 

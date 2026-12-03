@@ -14,7 +14,6 @@ from threading import Thread
 from uuid import UUID
 
 import pytest
-from tests.support import CountingExecutor
 
 from conductor.db import connect
 from conductor.events import EventType
@@ -23,6 +22,7 @@ from conductor.loop import Clock, LoopHooks, _apply_tool, continue_run, prepare_
 from conductor.models.fake import FakeProvider, ScriptStep
 from conductor.store import IdempotencyConflict, NewEvent, Store
 from conductor.tools.executor import LocalExecutor
+from tests.support import CountingExecutor
 
 
 def _script() -> tuple[ScriptStep, ...]:

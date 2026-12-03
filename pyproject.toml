@@ -36,7 +36,9 @@ packages = ["src/conductor"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
-src = ["src", "tests"]
+# Leave `src` at the default (project root and `src/`). Listing `tests` here
+# makes `from tests...` look third-party, so import order passes locally and
+# fails in CI, where `tests` is a first-party package next to `conductor`.
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]

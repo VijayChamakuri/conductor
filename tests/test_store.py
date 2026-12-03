@@ -2,7 +2,6 @@ from uuid import UUID
 
 import psycopg
 import pytest
-from tests.test_loop import _script
 
 from conductor.db import migration_sources, split_sql
 from conductor.events import EventType
@@ -10,6 +9,7 @@ from conductor.loop import prepare_run, start_run
 from conductor.models.fake import FakeProvider
 from conductor.store import Store
 from conductor.tools.executor import LocalExecutor
+from tests.test_loop import _script
 
 
 def test_migrations_are_idempotent_and_pgvector_is_present(store: Store) -> None:

@@ -1,1 +1,232 @@
-# conductor
+# Conductor
+
+Conductor runs an LLM agent the way you would run a job: every step is an event in Postgres, a killed process resumes from the last committed step instead of repeating work it already paid for, tool calls sit behind an executor a sandbox can replace, and a response cache plus per-run budget caps keep a small API balance from disappearing into a loop.
+
+Day 1 is the Python runtime. A trace viewer is deliberately not in this tree yet. `conductor show` prints the timeline that viewer will eventually draw.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  CLI["CLI: run / resume / show"] --> Loop[Agent loop]
+  Loop --> Fold[Fold the event log]
+  Fold --> DB[(Postgres events)]
+  Loop --> Budget[Budget check]
+  Loop --> Router[Model router]
+  Router --> Cache[Response cache]
+  Cache --> DB
+  Router --> Anthropic[Anthropic Messages API]
+  Router --> Compat["OpenAI-compatible: OpenAI, Groq, Ollama, Gemini"]
+  Router --> Fake[Fake provider]
+  Loop --> Exec[Tool executor]
+  Exec --> Local[Local executor]
+  Local --> Shell[shell]
+  Local --> Files[file read / write / patch]
+  Local --> HTTP[HTTP GET / POST]
+  Exec -. later .-> Docker[Docker sandbox]
+```
+
+A run is the `events` table. The loop does not keep the conversation in memory. Each iteration folds the log into a `RunState`, then does one thing: execute the next pending tool, stop because a budget cap is already exceeded, ask the model, or record the model's final answer. `conductor resume` is the same function in a new process.
+
+Model responses are stored in full, including provider blocks such as Anthropic thinking signatures, so a later replay mode can answer from the log. The response cache is separate and shared across runs: the same normalized request does not call the provider again.
+
+Tools implement one executor interface. Today that executor is local and **unsandboxed**: shell, file, and HTTP run on the machine, inside a per-run workspace directory, with a timeout on the shell and with API keys stripped from the shell environment. A Docker sandbox is the next step and should not require a new event type.
+
+The choices and the reasons are in `docs/adr/`:
+
+1. [Event sourcing on Postgres](docs/adr/0001-event-sourcing-on-postgres.md)
+2. [Python first](docs/adr/0002-python-first.md)
+3. [Idempotency keys](docs/adr/0003-idempotency-keys.md)
+4. [Response cache and budget defaults](docs/adr/0004-response-cache-and-budgets.md)
+5. [Pluggable providers](docs/adr/0005-pluggable-providers.md)
+
+## What a run guarantees
+
+- An observation that was committed is not applied again. The tool's idempotency key is unique per run.
+- A model response that was received is not paid for again. The cache row is written before the event, so a crash in between is still a cache hit.
+- The tool that was running at the moment of the crash can run once more. Its result was not committed, and a shell command cannot be rolled back. Completed steps are not part of that window.
+- Two `conductor resume` processes for the same run take a Postgres advisory lock. The process that dies drops the lock with its connection.
+
+## Budget defaults
+
+Sized for an Anthropic balance of about $5. All four caps are on unless you change them.
+
+| Cap | Default | Stops the run when |
+| --- | --- | --- |
+| Dollars | `$0.05` per run | Estimated cost reaches the cap. One hundred capped runs are $5. |
+| Tokens | `50000` billed tokens | Input plus output tokens reach the cap. Cache hits bill zero. |
+| Wall time | `120` seconds | Active model and tool time reaches the cap. Time spent dead does not count. |
+| Steps | `8` model calls | The next model call would be the 9th. Tools from the 8th call still run. |
+
+The default model is Claude Haiku 5.5 (`claude-haiku-5-5`), the cheapest current Claude model. Thinking is disabled and effort is `low`. A single reply is also capped at 1024 output tokens. Dollar figures in `conductor show` are estimates from `src/conductor/pricing.py` (Anthropic list prices as of 2026-12-03). The provider invoice is the bill. Unknown model ids are priced at a high fallback so a typo cannot sneak past the cap.
+
+Crossing a cap appends `BudgetExceeded` and stops. The process exits `2`. A finished run exits `0`. A failed run exits `1`.
+
+## Setup in VS Code
+
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), and Docker (Docker Desktop on macOS and Windows, Docker Engine on Linux). The editor steps are the same on each platform. Open this folder in VS Code, install the recommended extensions when prompted (Python, Ruff, Mypy), and use the interpreter at `.venv/bin/python` after `uv sync` (on Windows, `.venv\Scripts\python.exe`).
+
+### 1. Install uv
+
+macOS and Linux:
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Open a new terminal so `uv` is on `PATH`.
+
+### 2. Clone and install
+
+```bash
+git clone https://github.com/VijayChamakuri/conductor.git
+cd conductor
+uv sync --all-groups
+```
+
+`uv sync` creates `.venv` and installs the `conductor` command into it.
+
+### 3. Configure Anthropic
+
+```bash
+cp .env.example .env
+```
+
+On Windows PowerShell, `Copy-Item .env.example .env`.
+
+Edit `.env` and set `ANTHROPIC_API_KEY`. Leave `CONDUCTOR_PROVIDER=anthropic` and `CONDUCTOR_MODEL=claude-haiku-5-5`. `.env` is gitignored. Do not commit it.
+
+### 4. Start Postgres and migrate
+
+```bash
+docker compose up -d --wait
+uv run conductor db init
+```
+
+This starts Postgres 16 with pgvector, publishes `localhost:5432`, and applies `src/conductor/migrations/001_init.sql`. The database password in `.env.example` is for this local container only.
+
+### 5. Run a task and read the log
+
+```bash
+uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor"
+uv run conductor show <run_id printed above>
+```
+
+`show` prints the status, the estimated cost, and every event in order. If a run is still `running` (the process was killed, the laptop slept), continue it:
+
+```bash
+uv run conductor resume <run_id>
+```
+
+The workspace for that run is `workspaces/<run_id>/`. Those directories are gitignored.
+
+## Run without spending the Anthropic balance
+
+The loop does not change. Point the router at another provider and set `CONDUCTOR_MODEL` to a model that provider actually serves. A Haiku model id sent to Ollama or Groq will just be rejected by that endpoint.
+
+**Ollama, local, no key.** Install [Ollama](https://ollama.com/), pull a model, then in `.env`:
+
+```bash
+CONDUCTOR_PROVIDER=ollama
+CONDUCTOR_MODEL=llama3.2
+OLLAMA_BASE_URL=http://localhost:11434/v1
+```
+
+`llama3.2` is an example of the shape. Use the name you pulled. Dollar estimates for Ollama are `$0`. Step, token, and wall caps still apply. The model has to support tool calling or it will not drive the file and shell tools.
+
+**Groq free tier.** Create a key in the Groq console, then:
+
+```bash
+CONDUCTOR_PROVIDER=groq
+GROQ_API_KEY=your-key
+CONDUCTOR_MODEL=the-model-id-your-account-serves
+```
+
+**Gemini free tier.** Gemini is reached through its OpenAI-compatible endpoint:
+
+```bash
+CONDUCTOR_PROVIDER=gemini
+GEMINI_API_KEY=your-key
+CONDUCTOR_MODEL=the-gemini-model-id
+```
+
+**No key at all.** `CONDUCTOR_PROVIDER=fake` runs a built-in script that writes `hello.txt` and finishes. Tests and CI use this path. It is the right way to confirm Postgres, the event log, and the CLI before a key is involved:
+
+```bash
+uv run conductor run "Create hello.txt" --provider fake
+```
+
+Groq, Gemini, and Ollama are priced at `$0` in `pricing.py` because those are the free paths. Add a price row before using a paid tier of either, or the dollar cap will not see the spend.
+
+## CLI
+
+```text
+conductor run "<task>" [--provider NAME] [--model ID]
+                       [--max-steps N] [--max-dollars N]
+                       [--max-tokens N] [--max-wall-seconds N]
+conductor show <run_id>
+conductor resume <run_id>
+conductor db init
+conductor db migrate
+```
+
+`db init` and `db migrate` both apply pending SQL files. They are safe to run more than once.
+
+Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
+
+## Development
+
+```bash
+docker compose up -d --wait
+uv sync --all-groups
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+uv run pytest
+```
+
+Pytest needs the database from `docker compose` (or any Postgres 16 with pgvector at `DATABASE_URL`). The suite does not call Anthropic, OpenAI, Groq, or Gemini. CI runs the same checks against a `pgvector/pgvector:pg16` service container.
+
+What the tests cover:
+
+- A Hypothesis property test: folding any prefix of a generated run equals replaying that prefix, and the counters match a walk of the events that does not use `apply_event`.
+- The same prefix property on a real run loaded back out of Postgres.
+- Idempotency: a second apply of a recorded tool does not execute it, and a second observation row with the same key is rejected.
+- Crash and resume: kill after a model response (no second provider call), kill after an observation (the tool is not run again), kill before the observation commits (that one tool runs again).
+- Two threads resuming one run execute the tool once.
+- Dollar, token, wall, and step caps append `BudgetExceeded` and stop.
+- A second run of the same task does not call the provider.
+- Tool JSON Schemas, path escape, shell timeout, shell environment scrubbing, and HTTP GET/POST.
+- Anthropic and OpenAI-compatible request and response shapes, including redaction of an API key in an error body.
+
+## Layout
+
+```text
+src/conductor/
+  cli.py            Typer commands
+  loop.py           Fold, act, append
+  fold.py           Pure event fold
+  store.py          Append-only log, run lock, cache
+  pricing.py        Token price table
+  migrations/       Plain SQL
+  models/           Anthropic, OpenAI-compatible, fake, cache
+  tools/            shell, file, http, local executor
+docs/adr/           Why the runtime is shaped this way
+tests/              pytest + Hypothesis
+```
+
+## Benchmarks
+
+No benchmark numbers yet.
+
+This section will stay empty of scores until a fixed task set has been run and the pass rate and cost are computed from those runs. Conductor does not publish estimated, borrowed, or illustrative results.
+
+## License
+
+Apache-2.0. Copyright 2026 Vijay Chamakuri.

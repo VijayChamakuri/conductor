@@ -1,0 +1,60 @@
+from uuid import UUID
+
+import psycopg
+import pytest
+from tests.test_loop import _script
+
+from conductor.db import migration_sources, split_sql
+from conductor.events import EventType
+from conductor.loop import prepare_run, start_run
+from conductor.models.fake import FakeProvider
+from conductor.store import Store
+from conductor.tools.executor import LocalExecutor
+
+
+def test_migrations_are_idempotent_and_pgvector_is_present(store: Store) -> None:
+    assert store.migrate() == []
+    with psycopg.connect(store.database_url) as conn:
+        row = conn.execute("SELECT extname FROM pg_extension WHERE extname = 'vector'").fetchone()
+    assert row is not None
+
+
+def test_events_reject_update_delete_and_truncate(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    prepare_run(store=store, task="leave a row", settings=settings)
+    for statement in (
+        "UPDATE events SET type = 'RunFailed'",
+        "DELETE FROM events",
+        "TRUNCATE events",
+    ):
+        with psycopg.connect(store.database_url) as conn:
+            with pytest.raises(psycopg.errors.RaiseException):
+                conn.execute(statement)
+            conn.rollback()
+
+
+def test_sql_splitter_keeps_the_function_body_intact() -> None:
+    script = dict(migration_sources())["001_init.sql"]
+    statements = split_sql(script)
+    function = next(
+        item
+        for item in statements
+        if "conductor_reject_event_mutation" in item and "CREATE OR REPLACE" in item
+    )
+    assert "RAISE EXCEPTION" in function
+    assert function.endswith(";")
+    assert any(item.startswith("CREATE TRIGGER events_append_only_row") for item in statements)
+    assert any("CREATE EXTENSION IF NOT EXISTS vector" in item for item in statements)
+
+
+def test_completed_run_status_projection_matches_the_fold(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    state = start_run(
+        store=store,
+        provider=FakeProvider(script=_script()),
+        executor=LocalExecutor(),
+        task="Create hello.txt",
+        settings=settings,
+    )
+    header = store.get_run(UUID(str(state.run_id)))
+    assert header is not None
+    assert header["status"] == "completed"
+    assert EventType.RUN_COMPLETED.value == "RunCompleted"

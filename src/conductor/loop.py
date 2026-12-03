@@ -1,0 +1,389 @@
+"""The agent loop.
+
+Each iteration folds the log, then does one thing: run the next pending
+tool, stop because a budget cap is already exceeded, ask the model, or
+record the model's final answer. Nothing is remembered in this process that
+is not also in the log. That is why `continue_run` can be a fresh process.
+
+Model responses are written as two events in one transaction
+(`ModelRequested` and `ModelResponded`). A crash cannot leave a request
+without its response. The response cache is committed even earlier, inside
+the provider wrapper, so a crash between the HTTP call and the event append
+still does not pay twice.
+
+Tool calls are different. The shell may already have run when the process
+is killed, before `Observation` is committed. Resume will run that one tool
+again. Observations that did commit are looked up by idempotency key and
+are not run again. See docs/adr/0003-idempotency-keys.md.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from conductor.budget import budget_block_reason
+from conductor.config import Settings
+from conductor.events import Event, EventType, tool_idempotency_key
+from conductor.fold import PendingTool, RunState, fold
+from conductor.messages import ModelRequest, ModelResponse
+from conductor.models.base import ModelProvider, ProviderError
+from conductor.models.router import CachingProvider, request_cache_key
+from conductor.pricing import estimate_cost_usd
+from conductor.prompts import SYSTEM_PROMPT
+from conductor.store import IdempotencyConflict, NewEvent, RunNotFound, Store
+from conductor.tools.base import ToolContext
+from conductor.tools.executor import ToolExecutor
+
+
+@dataclass
+class LoopHooks:
+    """Test seams. Production passes none of these.
+
+    `after_model_call` runs after the provider returns (and after the cache
+    has stored the response) but before the events are appended. Raising
+    there simulates a kill that must not be paid for twice.
+
+    `before_observation_commit` runs after the tool has executed and before
+    `ToolCalled` / `Observation` are committed. Raising there simulates a
+    kill that will retry that one tool.
+    """
+
+    after_model_call: Callable[[ModelResponse], None] | None = None
+    after_events: Callable[[Sequence[Event]], None] | None = None
+    before_observation_commit: Callable[[], None] | None = None
+
+
+class Clock:
+    def monotonic(self) -> float:
+        import time
+
+        return time.monotonic()
+
+
+def prepare_run(
+    *,
+    store: Store,
+    task: str,
+    settings: Settings,
+    run_id: UUID | None = None,
+) -> UUID:
+    """Commit `RunStarted` and return. The loop has not called the model yet."""
+
+    run_id = run_id or uuid4()
+    workspace = settings.workspace_root / str(run_id)
+    workspace.mkdir(parents=True, exist_ok=True)
+    store.create_run(
+        run_id,
+        task,
+        str(workspace),
+        settings.public_dict(),
+        NewEvent(
+            type=EventType.RUN_STARTED,
+            payload={
+                "run_id": str(run_id),
+                "task": task,
+                "provider": settings.provider,
+                "model": settings.model,
+                "workspace": str(workspace),
+                "system": SYSTEM_PROMPT,
+                "budget": {
+                    "max_dollars": str(settings.max_dollars),
+                    "max_tokens": settings.max_tokens,
+                    "max_wall_seconds": settings.max_wall_seconds,
+                    "max_steps": settings.max_steps,
+                },
+                "temperature": settings.temperature,
+                "max_output_tokens": settings.max_output_tokens,
+                "thinking": settings.thinking,
+                "effort": settings.effort,
+                "cache_enabled": settings.cache_enabled,
+            },
+        ),
+    )
+    return run_id
+
+
+def start_run(
+    *,
+    store: Store,
+    provider: ModelProvider,
+    executor: ToolExecutor,
+    task: str,
+    settings: Settings,
+    hooks: LoopHooks | None = None,
+    clock: Clock | None = None,
+    run_id: UUID | None = None,
+    environ: dict[str, str] | None = None,
+) -> RunState:
+    run_id = prepare_run(store=store, task=task, settings=settings, run_id=run_id)
+    return continue_run(
+        run_id,
+        store=store,
+        provider=provider,
+        executor=executor,
+        hooks=hooks,
+        clock=clock,
+        environ=environ,
+    )
+
+
+def continue_run(
+    run_id: UUID,
+    *,
+    store: Store,
+    provider: ModelProvider,
+    executor: ToolExecutor,
+    hooks: LoopHooks | None = None,
+    clock: Clock | None = None,
+    environ: dict[str, str] | None = None,
+) -> RunState:
+    if store.get_run(run_id) is None:
+        raise RunNotFound(str(run_id))
+    clock = clock or Clock()
+    env = os.environ if environ is None else environ
+    cached = (
+        provider
+        if isinstance(provider, CachingProvider)
+        else CachingProvider(
+            provider,
+            store,
+            enabled=True,
+        )
+    )
+    with store.run_lock(run_id):
+        while True:
+            state = fold(store.load_events(run_id))
+            if state.status != "running":
+                return state
+            # The run's own RunStarted decides whether this resume uses the
+            # cache. Wrapping above used True as a placeholder; honor the log.
+            if isinstance(cached, CachingProvider):
+                cached.enabled = state.cache_enabled
+            if state.pending_tools:
+                reason = budget_block_reason(state, about_to="tool")
+                if reason is not None:
+                    _append_budget(store, run_id, state, reason)
+                    return fold(store.load_events(run_id))
+                _apply_tool(
+                    store,
+                    run_id,
+                    state,
+                    state.pending_tools[0],
+                    executor,
+                    clock,
+                    env,
+                    hooks,
+                )
+                continue
+            if _ready_to_complete(state):
+                answer = state.messages[-1].content
+                store.append(
+                    run_id,
+                    NewEvent(type=EventType.RUN_COMPLETED, payload={"answer": answer}),
+                )
+                return fold(store.load_events(run_id))
+            reason = budget_block_reason(state, about_to="model")
+            if reason is not None:
+                _append_budget(store, run_id, state, reason)
+                return fold(store.load_events(run_id))
+            request = _request_from_state(state, executor)
+            started = clock.monotonic()
+            try:
+                response = cached.complete(request)
+            except ProviderError as exc:
+                store.append(
+                    run_id,
+                    NewEvent(type=EventType.RUN_FAILED, payload={"error": str(exc)}),
+                )
+                return fold(store.load_events(run_id))
+            duration_ms = _elapsed_ms(clock, started)
+            if hooks and hooks.after_model_call:
+                hooks.after_model_call(response)
+            step = state.usage.model_calls + 1
+            events = store.append_many(
+                run_id, _model_events(state, request, response, step, duration_ms)
+            )
+            if hooks and hooks.after_events:
+                hooks.after_events(events)
+
+
+def _ready_to_complete(state: RunState) -> bool:
+    if not state.messages:
+        return False
+    last = state.messages[-1]
+    return last.role == "assistant" and not state.pending_tools
+
+
+def _request_from_state(state: RunState, executor: ToolExecutor) -> ModelRequest:
+    if state.provider is None or state.model is None:
+        raise RuntimeError("running state is missing provider or model")
+    return ModelRequest(
+        provider=state.provider,
+        model=state.model,
+        system=state.system_prompt,
+        messages=state.messages,
+        tools=executor.specs(),
+        temperature=state.temperature,
+        max_output_tokens=state.max_output_tokens,
+        thinking=state.thinking,
+        effort=state.effort,
+    )
+
+
+def _model_events(
+    state: RunState,
+    request: ModelRequest,
+    response: ModelResponse,
+    step: int,
+    duration_ms: int,
+) -> list[NewEvent]:
+    provider = state.provider or response.provider
+    model = state.model or response.model
+    if response.cached:
+        billed_in = 0
+        billed_out = 0
+        cost = Decimal("0")
+    else:
+        billed_in = response.input_tokens
+        billed_out = response.output_tokens
+        cost = estimate_cost_usd(provider, model, billed_in, billed_out)
+    usage = {
+        "input_tokens": billed_in,
+        "output_tokens": billed_out,
+        "estimated_cost_usd": str(cost),
+        "reported_input_tokens": response.input_tokens,
+        "reported_output_tokens": response.output_tokens,
+    }
+    return [
+        NewEvent(
+            type=EventType.MODEL_REQUESTED,
+            payload={
+                "step": step,
+                "model": model,
+                "provider": provider,
+                "cache_key": request_cache_key(request),
+            },
+        ),
+        NewEvent(
+            type=EventType.MODEL_RESPONDED,
+            payload={
+                "step": step,
+                "content": response.content,
+                "tool_calls": [
+                    {"id": call.id, "name": call.name, "arguments": call.arguments}
+                    for call in response.tool_calls
+                ],
+                "raw_content": [dict(block) for block in response.raw_content],
+                "usage": usage,
+                "model": response.model or model,
+                "provider": response.provider or provider,
+                "cached": response.cached,
+                "duration_ms": duration_ms,
+                "stop_reason": response.stop_reason,
+            },
+        ),
+    ]
+
+
+def _apply_tool(
+    store: Store,
+    run_id: UUID,
+    state: RunState,
+    pending: PendingTool,
+    executor: ToolExecutor,
+    clock: Clock,
+    environ: Mapping[str, str],
+    hooks: LoopHooks | None,
+) -> None:
+    existing = store.find_observation(run_id, pending.idempotency_key)
+    if existing is not None:
+        return
+    # Recompute so a bug that drifts the folded key fails loudly instead of
+    # writing an observation the next fold will not attach to this call.
+    expected = tool_idempotency_key(
+        state.run_id or str(run_id),
+        pending.step,
+        pending.index,
+        pending.call.name,
+        pending.call.arguments,
+    )
+    if expected != pending.idempotency_key:
+        raise RuntimeError("idempotency key on the folded tool does not match the formula")
+    workspace = Path(state.workspace or ".")
+    started = clock.monotonic()
+    result = executor.execute(
+        pending.call.name,
+        dict(pending.call.arguments),
+        ToolContext(workspace=workspace, environ=environ),
+    )
+    duration_ms = _elapsed_ms(clock, started)
+    if hooks and hooks.before_observation_commit:
+        hooks.before_observation_commit()
+    try:
+        events = store.append_many(
+            run_id,
+            [
+                NewEvent(
+                    type=EventType.TOOL_CALLED,
+                    payload={
+                        "step": pending.step,
+                        "index": pending.index,
+                        "call_id": pending.call.id,
+                        "name": pending.call.name,
+                        "arguments": pending.call.arguments,
+                        "idempotency_key": pending.idempotency_key,
+                    },
+                ),
+                NewEvent(
+                    type=EventType.OBSERVATION,
+                    idempotency_key=pending.idempotency_key,
+                    payload={
+                        "step": pending.step,
+                        "index": pending.index,
+                        "call_id": pending.call.id,
+                        "name": pending.call.name,
+                        "arguments": pending.call.arguments,
+                        "idempotency_key": pending.idempotency_key,
+                        "output": result.output,
+                        "is_error": result.is_error,
+                        "duration_ms": duration_ms,
+                    },
+                ),
+            ],
+        )
+    except IdempotencyConflict:
+        # Another worker committed this observation between our check and
+        # our insert. The row is the result. Do not raise, and do not run
+        # the tool again on the next iteration: the fold will see it.
+        return
+    if hooks and hooks.after_events:
+        hooks.after_events(events)
+
+
+def _append_budget(store: Store, run_id: UUID, state: RunState, reason: str) -> None:
+    usage = state.usage
+    store.append(
+        run_id,
+        NewEvent(
+            type=EventType.BUDGET_EXCEEDED,
+            payload={
+                "reason": reason,
+                "usage": {
+                    "input_tokens": usage.input_tokens,
+                    "output_tokens": usage.output_tokens,
+                    "estimated_cost_usd": str(usage.estimated_cost_usd),
+                    "active_ms": usage.active_ms,
+                    "model_calls": usage.model_calls,
+                },
+            },
+        ),
+    )
+
+
+def _elapsed_ms(clock: Clock, started: float) -> int:
+    return max(int((clock.monotonic() - started) * 1000), 0)

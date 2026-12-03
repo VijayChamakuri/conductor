@@ -1,0 +1,191 @@
+"""Runtime configuration.
+
+Environment variables are the only source. A run copies the non-secret fields
+into its `RunStarted` event, so a later resume keeps the budget and model it
+started with even if the operator's shell has changed.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+
+class ConfigError(Exception):
+    """The process was started with a configuration that cannot be honored."""
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    provider: str
+    model: str
+    anthropic_api_key: str | None
+    openai_api_key: str | None
+    gemini_api_key: str | None
+    groq_api_key: str | None
+    openai_base_url: str | None
+    ollama_base_url: str
+    max_dollars: Decimal
+    max_tokens: int
+    max_wall_seconds: float
+    max_steps: int
+    max_output_tokens: int
+    temperature: float
+    cache_enabled: bool
+    workspace_root: Path
+    thinking: str
+    effort: str
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
+        env = os.environ if environ is None else environ
+        provider = _provider(env.get("CONDUCTOR_PROVIDER", "anthropic"))
+        return cls(
+            database_url=env.get(
+                "DATABASE_URL",
+                "postgresql://conductor:conductor@localhost:5432/conductor",
+            ),
+            provider=provider,
+            model=env.get("CONDUCTOR_MODEL", "claude-haiku-5-5"),
+            anthropic_api_key=_blank_to_none(env.get("ANTHROPIC_API_KEY")),
+            openai_api_key=_blank_to_none(env.get("OPENAI_API_KEY")),
+            gemini_api_key=_blank_to_none(env.get("GEMINI_API_KEY")),
+            groq_api_key=_blank_to_none(env.get("GROQ_API_KEY")),
+            openai_base_url=_blank_to_none(env.get("OPENAI_BASE_URL")),
+            ollama_base_url=env.get("OLLAMA_BASE_URL", "http://localhost:11434/v1"),
+            max_dollars=_decimal(env, "CONDUCTOR_MAX_DOLLARS", "0.05"),
+            max_tokens=_int(env, "CONDUCTOR_MAX_TOKENS", 50_000, minimum=1),
+            max_wall_seconds=_float(env, "CONDUCTOR_MAX_WALL_SECONDS", 120.0),
+            max_steps=_int(env, "CONDUCTOR_MAX_STEPS", 8, minimum=0),
+            max_output_tokens=_int(env, "CONDUCTOR_MAX_OUTPUT_TOKENS", 1024, minimum=1),
+            temperature=_float(env, "CONDUCTOR_TEMPERATURE", 0.0),
+            cache_enabled=_bool(env, "CONDUCTOR_CACHE", True),
+            workspace_root=Path(env.get("CONDUCTOR_WORKSPACE_ROOT", "./workspaces")),
+            thinking=_choice(
+                env.get("CONDUCTOR_THINKING", "disabled"),
+                {"disabled", "adaptive"},
+                "CONDUCTOR_THINKING",
+            ),
+            effort=_choice(
+                env.get("CONDUCTOR_EFFORT", "low"),
+                {"low", "medium", "high", "xhigh", "max"},
+                "CONDUCTOR_EFFORT",
+            ),
+        )
+
+    def public_dict(self) -> dict[str, object]:
+        """Fields safe to store on a run. API keys are intentionally absent."""
+
+        return {
+            "provider": self.provider,
+            "model": self.model,
+            "max_dollars": str(self.max_dollars),
+            "max_tokens": self.max_tokens,
+            "max_wall_seconds": self.max_wall_seconds,
+            "max_steps": self.max_steps,
+            "max_output_tokens": self.max_output_tokens,
+            "temperature": self.temperature,
+            "cache_enabled": self.cache_enabled,
+            "thinking": self.thinking,
+            "effort": self.effort,
+        }
+
+
+def load_dotenv(path: Path) -> None:
+    """Load KEY=VALUE lines into the environment without overriding it.
+
+    A variable already set in the shell wins. That lets CI and tests pin
+    `CONDUCTOR_PROVIDER=fake` even if a developer's `.env` points at Anthropic.
+    """
+
+    if not path.is_file():
+        return
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    if value is None or value.strip() == "":
+        return None
+    return value.strip()
+
+
+def _provider(value: str) -> str:
+    name = value.strip().lower()
+    allowed = {"anthropic", "openai", "groq", "ollama", "gemini", "fake"}
+    if name not in allowed:
+        raise ConfigError(
+            f"CONDUCTOR_PROVIDER must be one of {', '.join(sorted(allowed))}, got {value!r}"
+        )
+    return name
+
+
+def _choice(value: str, allowed: set[str], label: str) -> str:
+    name = value.strip().lower()
+    if name not in allowed:
+        raise ConfigError(f"{label} must be one of {', '.join(sorted(allowed))}, got {value!r}")
+    return name
+
+
+def _decimal(env: Mapping[str, str], key: str, default: str) -> Decimal:
+    raw = env.get(key, default).strip()
+    try:
+        value = Decimal(raw)
+    except InvalidOperation as exc:
+        raise ConfigError(f"{key} must be a dollar amount, got {raw!r}") from exc
+    if value < 0:
+        raise ConfigError(f"{key} must be >= 0")
+    return value
+
+
+def _int(env: Mapping[str, str], key: str, default: int, *, minimum: int) -> int:
+    raw = env.get(key)
+    if raw is None or raw.strip() == "":
+        value = default
+    else:
+        try:
+            value = int(raw.strip())
+        except ValueError as exc:
+            raise ConfigError(f"{key} must be an integer, got {raw!r}") from exc
+    if value < minimum:
+        raise ConfigError(f"{key} must be >= {minimum}")
+    return value
+
+
+def _float(env: Mapping[str, str], key: str, default: float) -> float:
+    raw = env.get(key)
+    if raw is None or raw.strip() == "":
+        value = default
+    else:
+        try:
+            value = float(raw.strip())
+        except ValueError as exc:
+            raise ConfigError(f"{key} must be a number, got {raw!r}") from exc
+    if value < 0:
+        raise ConfigError(f"{key} must be >= 0")
+    return value
+
+
+def _bool(env: Mapping[str, str], key: str, default: bool) -> bool:
+    raw = env.get(key)
+    if raw is None or raw.strip() == "":
+        return default
+    normalized = raw.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigError(f"{key} must be true or false, got {raw!r}")

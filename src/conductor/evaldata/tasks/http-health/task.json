@@ -1,0 +1,14 @@
+{
+  "id": "http-health",
+  "prompt": "fixture_url.txt contains a base URL. GET that URL plus /health and save the response body to health.txt. Do not add anything else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "health.txt",
+    "content": "ok\n"
+  },
+  "fixtures": [],
+  "fixture_server": {
+    "/health": "ok\n"
+  }
+}

@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "patch",
+      "path": "greet.txt",
+      "old_string": "helo",
+      "new_string": "hello"
+    }
+  },
+  {
+    "answer": "Fixed the typo."
+  }
+]

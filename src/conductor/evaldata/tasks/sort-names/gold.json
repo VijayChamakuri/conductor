@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "sort names.txt > sorted.txt"
+    }
+  },
+  {
+    "answer": "Sorted the names."
+  }
+]

@@ -1,0 +1,13 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "hello.txt",
+      "content": "hello from conductor\n"
+    }
+  },
+  {
+    "answer": "Wrote hello.txt."
+  }
+]

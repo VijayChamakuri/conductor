@@ -1,0 +1,13 @@
+{
+  "id": "count-lines",
+  "prompt": "Count the lines in lines.txt and write just the number, with a trailing newline, to count.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "count.txt",
+    "content": "3\n"
+  },
+  "fixtures": [
+    "lines.txt"
+  ]
+}

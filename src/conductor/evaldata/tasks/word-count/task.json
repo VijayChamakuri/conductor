@@ -1,0 +1,13 @@
+{
+  "id": "word-count",
+  "prompt": "Count the words in speech.txt and write the number followed by a newline to words.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "words.txt",
+    "content": "3\n"
+  },
+  "fixtures": [
+    "speech.txt"
+  ]
+}

@@ -1,0 +1,20 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "read",
+      "path": "note.txt"
+    }
+  },
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "copy.txt",
+      "content": "alpha\n"
+    }
+  },
+  {
+    "answer": "Copied note.txt."
+  }
+]

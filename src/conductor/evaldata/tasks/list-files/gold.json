@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "ls > listing.txt"
+    }
+  },
+  {
+    "answer": "Listed the files."
+  }
+]

@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "python -c \"import json; print(json.load(open('data.json'))['name'])\" > name.txt"
+    }
+  },
+  {
+    "answer": "The name is ada."
+  }
+]

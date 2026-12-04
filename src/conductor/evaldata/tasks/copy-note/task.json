@@ -1,0 +1,13 @@
+{
+  "id": "copy-note",
+  "prompt": "Copy the contents of note.txt into copy.txt. Do not change note.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "copy.txt",
+    "content": "alpha\n"
+  },
+  "fixtures": [
+    "note.txt"
+  ]
+}

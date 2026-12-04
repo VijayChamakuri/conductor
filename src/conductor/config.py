@@ -39,6 +39,14 @@ class Settings:
     workspace_root: Path
     thinking: str
     effort: str
+    sandbox: str = "local"
+    sandbox_allow: str = ""
+    sandbox_image: str = "conductor-sandbox:local"
+    sandbox_memory: str = "512m"
+    sandbox_cpus: str = "1"
+    sandbox_pids: int = 128
+    cache_salt: str = ""
+    eval_max_dollars: Decimal = Decimal("2")
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -75,6 +83,19 @@ class Settings:
                 {"low", "medium", "high", "xhigh", "max"},
                 "CONDUCTOR_EFFORT",
             ),
+            sandbox=_choice(
+                env.get("CONDUCTOR_SANDBOX", "local"),
+                {"local", "docker"},
+                "CONDUCTOR_SANDBOX",
+            ),
+            sandbox_allow=env.get("CONDUCTOR_SANDBOX_ALLOW", "").strip(),
+            sandbox_image=env.get("CONDUCTOR_SANDBOX_IMAGE", "conductor-sandbox:local").strip()
+            or "conductor-sandbox:local",
+            sandbox_memory=env.get("CONDUCTOR_SANDBOX_MEMORY", "512m").strip() or "512m",
+            sandbox_cpus=env.get("CONDUCTOR_SANDBOX_CPUS", "1").strip() or "1",
+            sandbox_pids=_int(env, "CONDUCTOR_SANDBOX_PIDS", 128, minimum=8),
+            cache_salt=env.get("CONDUCTOR_CACHE_SALT", ""),
+            eval_max_dollars=_decimal(env, "CONDUCTOR_EVAL_MAX_DOLLARS", "2"),
         )
 
     def public_dict(self) -> dict[str, object]:
@@ -92,6 +113,9 @@ class Settings:
             "cache_enabled": self.cache_enabled,
             "thinking": self.thinking,
             "effort": self.effort,
+            "sandbox": self.sandbox,
+            "sandbox_allow": self.sandbox_allow,
+            "cache_salt": self.cache_salt,
         }
 
 

@@ -102,6 +102,7 @@ def prepare_run(
                 "thinking": settings.thinking,
                 "effort": settings.effort,
                 "cache_enabled": settings.cache_enabled,
+                "cache_salt": settings.cache_salt,
             },
         ),
     )
@@ -232,6 +233,7 @@ def _request_from_state(state: RunState, executor: ToolExecutor) -> ModelRequest
         max_output_tokens=state.max_output_tokens,
         thinking=state.thinking,
         effort=state.effort,
+        cache_salt=state.cache_salt,
     )
 
 

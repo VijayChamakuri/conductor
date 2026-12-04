@@ -1,0 +1,177 @@
+"""Sandbox behavior. Skipped when the Docker daemon is not reachable."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from conductor.loop import start_run
+from conductor.models.fake import FakeProvider, ScriptStep
+from conductor.sandbox.docker_exec import DockerExecutor
+from conductor.sandbox.policy import SandboxPolicy
+from conductor.store import Store
+from conductor.tools.base import ToolContext
+
+pytestmark = pytest.mark.skipif(
+    subprocess.run(["docker", "info"], capture_output=True, check=False).returncode != 0,
+    reason="Docker daemon is not available",
+)
+
+
+def _executor(**kwargs: object) -> DockerExecutor:
+    policy = SandboxPolicy(**kwargs)  # type: ignore[arg-type]
+    return DockerExecutor(policy)
+
+
+def _ctx(workspace: Path, environ: dict[str, str] | None = None) -> ToolContext:
+    workspace.mkdir(parents=True, exist_ok=True)
+    return ToolContext(workspace=workspace, environ=environ if environ is not None else os.environ)
+
+
+def test_file_write_lands_on_the_host(tmp_path: Path) -> None:
+    workspace = tmp_path / "ws"
+    result = _executor().execute(
+        "file",
+        {"operation": "write", "path": "hello.txt", "content": "hi\n"},
+        _ctx(workspace),
+    )
+    assert not result.is_error, result.output
+    assert (workspace / "hello.txt").read_text(encoding="utf-8") == "hi\n"
+
+
+def test_egress_is_denied_by_default(tmp_path: Path) -> None:
+    result = _executor().execute(
+        "shell",
+        {
+            "command": "python -c 'import socket; socket.create_connection((\"1.1.1.1\", 443), 3)'",
+            "timeout_seconds": 15,
+        },
+        _ctx(tmp_path / "ws"),
+    )
+    assert result.is_error, result.output
+
+
+def test_http_tool_is_denied_without_an_allowlist(tmp_path: Path) -> None:
+    result = _executor().execute(
+        "http",
+        {"method": "GET", "url": "http://1.1.1.1/"},
+        _ctx(tmp_path / "ws"),
+    )
+    assert result.is_error, result.output
+
+
+def test_timeout_kills_the_container(tmp_path: Path) -> None:
+    result = _executor().execute(
+        "shell",
+        {"command": "sleep 30", "timeout_seconds": 2},
+        _ctx(tmp_path / "ws"),
+    )
+    assert result.is_error
+    assert "killed" in result.output
+    running = subprocess.run(
+        ["docker", "ps", "-q", "--filter", "name=conductor-"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert running.stdout.strip() == ""
+
+
+def test_fork_bomb_is_contained(tmp_path: Path) -> None:
+    result = _executor(pids_limit=32).execute(
+        "shell",
+        {
+            "command": "python -c 'import os\nwhile True:\n    os.fork()'",
+            "timeout_seconds": 8,
+        },
+        _ctx(tmp_path / "ws"),
+    )
+    assert result.is_error
+    # The pid limit either makes fork raise, or the timeout kills the container.
+    contained = "killed" in result.output or "Resource temporarily unavailable" in result.output
+    assert contained, result.output
+    probe = subprocess.run(["docker", "info"], capture_output=True, check=False)
+    assert probe.returncode == 0
+
+
+def test_disk_fill_is_contained(tmp_path: Path) -> None:
+    image = tmp_path / "ws.img"
+    mount = tmp_path / "mnt"
+    mount.mkdir()
+    subprocess.run(
+        ["dd", "if=/dev/zero", f"of={image}", "bs=1M", "count=8"],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(["mkfs.ext4", "-F", str(image)], check=True, capture_output=True)
+    mounted = subprocess.run(
+        ["sudo", "mount", "-o", "loop", str(image), str(mount)],
+        check=False,
+    )
+    if mounted.returncode != 0:
+        pytest.skip("cannot mount a loop filesystem for the disk-fill test")
+    try:
+        subprocess.run(["sudo", "chmod", "777", str(mount)], check=True)
+        result = _executor().execute(
+            "shell",
+            {
+                "command": "dd if=/dev/zero of=/workspace/big bs=1M count=64",
+                "timeout_seconds": 20,
+            },
+            _ctx(mount),
+        )
+        assert result.is_error, result.output
+        big = mount / "big"
+        size = big.stat().st_size if big.exists() else 0
+        assert size < 16 * 1024 * 1024
+    finally:
+        subprocess.run(["sudo", "umount", str(mount)], check=False)
+
+
+def test_root_is_read_only_and_process_is_not_root(tmp_path: Path) -> None:
+    result = _executor().execute(
+        "shell",
+        {"command": "id -u; touch /etc/owned; echo touched:$?"},
+        _ctx(tmp_path / "ws"),
+    )
+    assert str(os.getuid()) in result.output
+    assert "touched:0" not in result.output
+
+
+def test_secrets_do_not_enter_the_container_or_the_event_log(
+    store: Store,
+    settings,
+    tmp_path: Path,
+) -> None:
+    secret = "sk-should-not-leak"
+    env = {**os.environ, "ANTHROPIC_API_KEY": secret, "RANDOM_TOKEN": secret}
+    provider = FakeProvider(
+        script=(
+            ScriptStep(tool_name="shell", arguments={"command": "printenv"}),
+            ScriptStep(answer="done"),
+        )
+    )
+    state = start_run(
+        store=store,
+        provider=provider,
+        executor=DockerExecutor(),
+        task="Show the environment, then stop.",
+        settings=settings,
+        environ=env,
+    )
+    assert state.status == "completed"
+    blob = json.dumps([event.payload for event in store.load_events(_uuid(state.run_id))])
+    assert secret not in blob
+    direct = _executor().execute("shell", {"command": "printenv"}, _ctx(tmp_path / "ws", env))
+    assert secret not in direct.output
+
+
+def _uuid(value: str | None):
+    from uuid import UUID
+
+    assert value is not None
+    return UUID(value)

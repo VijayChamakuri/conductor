@@ -1,0 +1,11 @@
+{
+  "id": "write-hello",
+  "prompt": "Create a file named hello.txt whose contents are exactly: hello from conductor",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "hello.txt",
+    "content": "hello from conductor\n"
+  },
+  "fixtures": []
+}

@@ -53,7 +53,7 @@ def test_db_init_is_quiet_when_current() -> None:
 def test_help_lists_the_commands() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0
-    for name in ("run", "show", "resume", "db"):
+    for name in ("run", "show", "resume", "db", "eval"):
         assert name in result.stdout
 
 

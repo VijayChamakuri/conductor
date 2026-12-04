@@ -1,0 +1,11 @@
+{
+  "id": "nested-path",
+  "prompt": "Create dir/sub/leaf.txt containing exactly leaf followed by a newline.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "dir/sub/leaf.txt",
+    "content": "leaf\n"
+  },
+  "fixtures": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "shell-printf",
+  "prompt": "Use the shell to write pong followed by a newline to out.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "out.txt",
+    "content": "pong\n"
+  },
+  "fixtures": []
+}

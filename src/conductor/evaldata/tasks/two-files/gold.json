@@ -1,0 +1,21 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "left.txt",
+      "content": "L\n"
+    }
+  },
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "right.txt",
+      "content": "R\n"
+    }
+  },
+  {
+    "answer": "Wrote both files."
+  }
+]

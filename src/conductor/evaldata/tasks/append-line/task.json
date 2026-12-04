@@ -1,0 +1,13 @@
+{
+  "id": "append-line",
+  "prompt": "Append a line containing next to log.txt. Keep the existing start line.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "log.txt",
+    "content": "start\nnext\n"
+  },
+  "fixtures": [
+    "log.txt"
+  ]
+}

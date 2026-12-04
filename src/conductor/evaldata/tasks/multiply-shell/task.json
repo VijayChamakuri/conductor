@@ -1,0 +1,11 @@
+{
+  "id": "multiply-shell",
+  "prompt": "Compute 6 times 7 and write the product followed by a newline to product.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "product.txt",
+    "content": "42\n"
+  },
+  "fixtures": []
+}

@@ -16,7 +16,7 @@ from conductor.eval.tasks import load_tasks
 from conductor.loop import start_run
 from conductor.models.fake import FakeProvider, ScriptStep
 from conductor.sandbox.docker_exec import DockerExecutor
-from conductor.sandbox.fixture import DockerFixture
+from conductor.sandbox.fixture import FIXTURE_URL, DockerFixture
 from conductor.sandbox.policy import SandboxPolicy
 from conductor.store import Store
 from conductor.tools.base import ToolContext
@@ -207,11 +207,11 @@ def test_http_health_reaches_only_the_fixture(store: Store, settings, tmp_path: 
     fixture = DockerFixture({"/health": "ok\n"}, image="conductor-sandbox:local")
     fixture.start()
     try:
-        assert "127.0.0.1" not in fixture.url
-        executor = DockerExecutor(SandboxPolicy(allow_endpoints=(fixture.endpoint,)))
+        assert fixture.url == FIXTURE_URL
+        executor = DockerExecutor(SandboxPolicy(network=fixture.network))
         allowed = executor.execute(
             "http",
-            {"method": "GET", "url": fixture.url + "/health"},
+            {"method": "GET", "url": FIXTURE_URL + "/health"},
             _ctx(tmp_path / "allow"),
         )
         assert not allowed.is_error, allowed.output
@@ -229,6 +229,46 @@ def test_http_health_reaches_only_the_fixture(store: Store, settings, tmp_path: 
         assert blocked.is_error, blocked.output
     finally:
         fixture.stop()
+
+
+def test_fixture_network_is_internal_and_removed() -> None:
+    fixture = DockerFixture({"/health": "ok\n"}, image="conductor-sandbox:local")
+    fixture.start()
+    network = fixture.network
+    name = fixture.name
+    try:
+        inspected = subprocess.run(
+            ["docker", "network", "inspect", network],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert '"Internal": true' in inspected.stdout
+    finally:
+        fixture.stop()
+    assert (
+        subprocess.run(["docker", "network", "inspect", network], capture_output=True).returncode
+        != 0
+    )
+    assert subprocess.run(["docker", "inspect", name], capture_output=True).returncode != 0
+
+
+def test_fixture_cleans_up_when_the_probe_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(image: str, network: str, url: str, body: str) -> str:
+        del image, network, url, body
+        raise RuntimeError("probe failed: connection refused")
+
+    monkeypatch.setattr("conductor.sandbox.fixture._probe_from_network", boom)
+    fixture = DockerFixture({"/health": "ok\n"}, image="conductor-sandbox:local")
+    network = fixture.network
+    name = fixture.name
+    with pytest.raises(RuntimeError, match="probe failed"):
+        fixture.start()
+    assert (
+        subprocess.run(["docker", "network", "inspect", network], capture_output=True).returncode
+        != 0
+    )
+    assert subprocess.run(["docker", "inspect", name], capture_output=True).returncode != 0
 
 
 def _uuid(value: str | None):

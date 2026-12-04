@@ -22,21 +22,14 @@ class SandboxPolicy:
     pids_limit: int = 128
     tmpfs_size: str = "16m"
     allow_cidrs: tuple[str, ...] = ()
-    # `ip:port` pairs. Tool containers join the default bridge and iptables
-    # accepts TCP only to those sockets. Eval fixtures use this so the task
-    # can open the fixture and nothing else.
-    allow_endpoints: tuple[str, ...] = ()
-    # A `docker run --network` value. When set, it wins over the bridge choice
-    # above. Empty means `none`, or `bridge` when an allowlist is set.
+    # A `docker run --network` value. Eval fixtures pass the name of an
+    # internal network here. Empty means `none`, or `bridge` when an
+    # operator allowlist is set. A fixture network does not add NET_ADMIN.
     network: str = ""
 
     @property
     def allow_csv(self) -> str:
         return ",".join(self.allow_cidrs)
-
-    @property
-    def endpoint_csv(self) -> str:
-        return ",".join(self.allow_endpoints)
 
 
 def container_identity() -> tuple[int, int]:
@@ -70,8 +63,6 @@ def sandbox_env(host: Mapping[str, str], policy: SandboxPolicy) -> dict[str, str
             env[key] = value
     if policy.allow_csv:
         env["CONDUCTOR_ALLOW_CIDRS"] = policy.allow_csv
-    if policy.endpoint_csv:
-        env["CONDUCTOR_ALLOW_ENDPOINTS"] = policy.endpoint_csv
     return env
 
 
@@ -112,6 +103,10 @@ def docker_run_command(
         policy.cpus,
         "--tmpfs",
         f"/tmp:rw,nosuid,size={policy.tmpfs_size}",
+        # iptables writes its lock under /run. A read-only root, which is what
+        # tool containers use, makes that fail on Docker Desktop.
+        "--tmpfs",
+        "/run:rw,nosuid,size=1m",
         "--workdir",
         "/workspace",
         "--mount",
@@ -141,7 +136,7 @@ def docker_run_command(
 def _network_name(policy: SandboxPolicy) -> str:
     if policy.network:
         return policy.network
-    if policy.allow_cidrs or policy.allow_endpoints:
+    if policy.allow_cidrs:
         return "bridge"
     return "none"
 
@@ -149,4 +144,4 @@ def _network_name(policy: SandboxPolicy) -> str:
 def _needs_net_admin(policy: SandboxPolicy) -> bool:
     if policy.network and policy.network != "bridge":
         return False
-    return bool(policy.allow_cidrs or policy.allow_endpoints)
+    return bool(policy.allow_cidrs)

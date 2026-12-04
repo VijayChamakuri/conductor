@@ -22,7 +22,7 @@ import typer
 
 from conductor import __version__
 from conductor.config import ConfigError, Settings, load_dotenv
-from conductor.eval.report import load_result, render_markdown
+from conductor.eval.report import load_result, render_markdown, render_trace
 from conductor.eval.runner import run_eval
 from conductor.eval.tasks import Task, load_tasks
 from conductor.events import Event, EventType
@@ -274,6 +274,70 @@ def eval_report(
         typer.echo(render_markdown(load_result(file_path)))
     except (OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
         raise _fail(str(exc)) from exc
+
+
+@eval_app.command("show")
+def eval_show(
+    path: Annotated[str, typer.Argument(help="Path to an eval JSON file.")],
+    task: Annotated[
+        str | None,
+        typer.Option("--task", help="Only this task id. Default: every task in the file."),
+    ] = None,
+) -> None:
+    """Print run ids, checker reasons, and tool observations for an eval file.
+
+    Observations saved in the file are printed in full. When the file is from
+    an older run, the command reads the same run ids from Postgres and prints
+    those observations instead.
+    """
+
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise _fail(f"no eval result at {path}")
+    try:
+        result = load_result(file_path)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    _attach_logged_observations(result)
+    typer.echo(render_trace(result, task))
+
+
+def _attach_logged_observations(result: dict[str, Any]) -> None:
+    needed = False
+    for task in result.get("tasks") or []:
+        for attempt in task.get("attempts") or []:
+            if attempt.get("run_id") and not attempt.get("observations"):
+                needed = True
+    if not needed:
+        return
+    try:
+        store = _open_store(_settings())
+    except (psycopg.OperationalError, ConfigError, OSError):
+        return
+    for task in result.get("tasks") or []:
+        for attempt in task.get("attempts") or []:
+            if attempt.get("observations") or not attempt.get("run_id"):
+                continue
+            try:
+                events = store.load_events(UUID(str(attempt["run_id"])))
+            except (psycopg.OperationalError, ValueError):
+                continue
+            rows = []
+            for event in events:
+                if event.type is not EventType.OBSERVATION:
+                    continue
+                payload = event.payload
+                arguments = payload.get("arguments")
+                rows.append(
+                    {
+                        "name": payload.get("name"),
+                        "arguments": arguments if isinstance(arguments, dict) else {},
+                        "output": str(payload.get("output") or ""),
+                        "is_error": bool(payload.get("is_error")),
+                    }
+                )
+            if rows:
+                attempt["observations"] = rows
 
 
 def format_timeline(state: RunState, events: list[Event]) -> str:

@@ -5,7 +5,7 @@ from decimal import Decimal
 from typer.testing import CliRunner
 
 from conductor.cli import app
-from conductor.eval.report import render_markdown
+from conductor.eval.report import render_markdown, render_trace
 from conductor.eval.runner import run_eval
 from conductor.eval.tasks import load_gold, load_tasks
 from conductor.messages import ModelResponse
@@ -312,6 +312,68 @@ def test_failed_attempt_records_the_tool_error(store: Store, settings) -> None: 
     assert "missing hello.txt" in detail
     assert "shell error:" in detail
     assert "exited 3" in detail
+
+
+def test_eval_show_prints_the_checker_reason_and_observations(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    payload = {
+        "tasks": [
+            {
+                "id": "http-health",
+                "attempts": [
+                    {
+                        "index": 0,
+                        "run_id": "7a0507f2-1e06-4715-b4e9-9356c1efaafb",
+                        "passed": False,
+                        "status": "completed",
+                        "detail": "health.txt was 'HTTP 200\\nok\\n', expected 'ok\\n'",
+                        "fixture_url": "http://172.17.0.2:8080",
+                        "observations": [
+                            {
+                                "name": "http",
+                                "arguments": {
+                                    "method": "GET",
+                                    "url": "http://172.17.0.2:8080/health",
+                                },
+                                "output": "HTTP 200\nok\n",
+                                "is_error": False,
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+    path = tmp_path / "eval.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    text = render_trace(json.loads(path.read_text(encoding="utf-8")), "http-health")
+    assert "run_id 7a0507f2-1e06-4715-b4e9-9356c1efaafb" in text
+    assert "health.txt was" in text
+    assert "fixture_url http://172.17.0.2:8080" in text
+    assert "HTTP 200" in text
+    assert "http://172.17.0.2:8080/health" in text
+    result = runner.invoke(app, ["eval", "show", str(path), "--task", "http-health"])
+    assert result.exit_code == 0, result.output
+    assert "health.txt was" in result.stdout
+    missing = runner.invoke(app, ["eval", "show", str(path), "--task", "missing-task"])
+    assert missing.exit_code == 0
+    assert "no task missing-task" in missing.stdout
+
+
+def test_run_eval_stores_observations(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    payload = run_eval(
+        tasks=load_tasks(["write-hello"]),
+        settings=settings,
+        store=store,
+        provider_factory=lambda task, attempt, salted: FakeProvider(script=_script(task.id)),
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-trace",
+    )
+    observations = payload["tasks"][0]["attempts"][0]["observations"]
+    assert observations
+    assert observations[0]["name"] == "file"
+    assert "hello from conductor" in json.dumps(observations[0])
 
 
 def test_report_names_pass_at_k_even_when_k_is_1() -> None:

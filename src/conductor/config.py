@@ -51,9 +51,6 @@ class Settings:
     # the usual none-or-allowlist choice. Not a secret and not stable
     # across processes.
     sandbox_network: str = ""
-    # Ephemeral `ip:port` list for a fixture on the default bridge. Not a
-    # secret and not stable across processes.
-    sandbox_allow_endpoints: str = ""
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:

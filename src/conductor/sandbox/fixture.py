@@ -1,32 +1,60 @@
 """A fixture HTTP server that only the sandbox can reach.
 
-The server is a container on Docker's default bridge. Tool containers join
-that same bridge, and iptables in the tool container accepts TCP only to the
-fixture's address and port. Everything else is rejected, so the task can GET
-the fixture and cannot open any other host.
+The server is a container on a Docker network created with ``--internal``.
+That network has no route off itself. The container has the network alias
+``fixture``. Tool containers for the attempt join the same network as peers
+and open ``http://fixture:8080``. They do not share a network namespace, and
+they do not run iptables. Isolation is the Docker network, not a firewall
+inside the container.
 
-The default bridge is the path Docker Desktop (macOS) and a Linux daemon both
-use for container-to-container traffic. Sharing a network namespace with
-``--network container:`` and dialing ``127.0.0.1`` worked on Linux and failed
-on Docker Desktop: Desktop's VM does not give a second container the same
-loopback the fixture's own ``docker exec`` sees, and that mode has a history
-of being unsupported there. ``docker exec`` into the fixture is therefore not
-the readiness check. A second container, using the same bridge and the same
-iptables rule the tools will use, must fetch the fixture before the attempt
-starts.
+``--network container:`` plus ``127.0.0.1`` worked on a Linux daemon and
+failed on Docker Desktop for Mac. An iptables allowlist needs ``NET_ADMIN``,
+which the tool process is not supposed to keep, and Desktop's VM does not
+apply those rules the way Linux CI does. A user-defined internal network
+with a DNS alias is the path both of those environments use for one
+container to reach another, and it has no route anywhere else.
 
-The host process is not on that path. The checker only reads files the agent
+Before the attempt starts, a probe container on that network retries the
+GET for about ten seconds. The probe's output is the attempt detail when
+it never succeeds. ``stop`` removes the container and the network, including
+when start fails.
+
+The host is not attached to the network. The checker reads files the agent
 wrote into the mounted workspace.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
-import time
 import uuid
 
 from conductor.sandbox.docker_exec import ensure_sandbox_image
+
+FIXTURE_URL = "http://fixture:8080"
+_PROBE_SECONDS = 10.0
+
+
+def network_create_command(name: str) -> list[str]:
+    return ["docker", "network", "create", "--internal", name]
+
+
+def legacy_bridge_forward_command(bridge: str, *, delete: bool = False) -> list[str]:
+    """Accept packets that enter and leave the same bridge.
+
+    Docker 29 installs that accept with iptables-nft. A host that still has
+    iptables-legacy, with FORWARD DROP, drops the packets before they are
+    delivered. The rule does not add a route off an internal network.
+    """
+
+    flag = "-D" if delete else "-I"
+    command = ["iptables-legacy", flag, "FORWARD"]
+    if not delete:
+        command.append("1")
+    command.extend(["-i", bridge, "-o", bridge, "-j", "ACCEPT"])
+    return command
 
 
 class DockerFixture:
@@ -34,13 +62,25 @@ class DockerFixture:
         self.routes = routes
         self.image = image
         suffix = uuid.uuid4().hex[:10]
+        self.network = f"conductor-net-{suffix}"
         self.name = f"conductor-fix-{suffix}"
-        self.url = ""
-        self.endpoint = ""
+        self.url = FIXTURE_URL
+        self.probe_output = ""
+        self._started = False
+        self._bridge = ""
 
     def start(self) -> str:
         ensure_sandbox_image(self.image)
+        self._started = True
         try:
+            subprocess.run(
+                network_create_command(self.network),
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self._bridge = _bridge_name(self.network)
+            _ensure_same_bridge_forwarding(self._bridge)
             subprocess.run(
                 [
                     "docker",
@@ -49,7 +89,9 @@ class DockerFixture:
                     "--name",
                     self.name,
                     "--network",
-                    "bridge",
+                    self.network,
+                    "--network-alias",
+                    "fixture",
                     "--entrypoint",
                     "python",
                     self.image,
@@ -60,18 +102,29 @@ class DockerFixture:
                 capture_output=True,
                 text=True,
             )
-            _wait_until_listening(self.name)
-            address = _container_ipv4(self.name)
-            self.endpoint = f"{address}:8080"
-            self.url = f"http://{address}:8080"
-            _probe_as_tool(self.image, self.url, self.endpoint, next(iter(self.routes)))
+            path = next(iter(self.routes))
+            self.probe_output = _probe_from_network(
+                self.image,
+                self.network,
+                self.url + path,
+                self.routes[path],
+            )
         except Exception:
             self.stop()
             raise
         return self.url
 
     def stop(self) -> None:
+        if not self._started and not self.name:
+            return
         subprocess.run(["docker", "rm", "-f", self.name], capture_output=True, check=False)
+        if self._bridge:
+            _run_legacy(legacy_bridge_forward_command(self._bridge, delete=True))
+        subprocess.run(
+            ["docker", "network", "rm", self.network],
+            capture_output=True,
+            check=False,
+        )
 
 
 def _server_source(routes: dict[str, str]) -> str:
@@ -101,35 +154,76 @@ ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
 """
 
 
-def _container_ipv4(name: str) -> str:
-    for _ in range(30):
-        result = subprocess.run(
-            [
-                "docker",
-                "inspect",
-                "-f",
-                "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
-                name,
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        address = (result.stdout or "").strip()
-        if address:
-            return address
-        time.sleep(0.1)
-    raise RuntimeError(f"fixture container {name} has no address on the default bridge")
-
-
-def _probe_as_tool(image: str, base_url: str, endpoint: str, path: str) -> None:
-    """GET the fixture the way a tool container will, or raise with the output."""
-
-    target = base_url + path
-    script = (
-        "import urllib.request\n"
-        f"print(urllib.request.urlopen({target!r}, timeout=3).read().decode())\n"
+def _bridge_name(network: str) -> str:
+    result = subprocess.run(
+        ["docker", "network", "inspect", "-f", "{{.Id}}", network],
+        capture_output=True,
+        text=True,
+        check=True,
     )
+    return "br-" + result.stdout.strip()[:12]
+
+
+def _legacy_bin() -> str | None:
+    found = shutil.which("iptables-legacy")
+    if found:
+        return found
+    if os.path.exists("/usr/sbin/iptables-legacy"):
+        return "/usr/sbin/iptables-legacy"
+    return None
+
+
+def _run_legacy(argv: list[str]) -> str | None:
+    binary = _legacy_bin()
+    if binary is None:
+        return None
+    argv = [binary, *argv[1:]]
+    attempts = [argv]
+    if hasattr(os, "geteuid") and os.geteuid() != 0 and shutil.which("sudo"):
+        attempts.append(["sudo", "-n", *argv])
+    for command in attempts:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        if result.returncode == 0:
+            return result.stdout
+    return None
+
+
+def _ensure_same_bridge_forwarding(bridge: str) -> None:
+    listed = _run_legacy(["iptables-legacy", "-S", "FORWARD"])
+    if listed is None:
+        return
+    needle = f"-i {bridge} -o {bridge} -j ACCEPT"
+    if needle in listed:
+        return
+    _run_legacy(legacy_bridge_forward_command(bridge))
+
+
+def _probe_from_network(image: str, network: str, url: str, body: str) -> str:
+    """Retry the GET from a peer on the fixture network. Raise with the output."""
+
+    script = f"""
+import time
+import urllib.request
+url = {url!r}
+body = {body!r}
+deadline = time.time() + {_PROBE_SECONDS}
+last = "no attempt"
+while time.time() < deadline:
+    try:
+        data = urllib.request.urlopen(url, timeout=2).read().decode()
+        if body in data:
+            print(data, end="")
+            raise SystemExit(0)
+        last = "unexpected body " + repr(data)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        last = type(exc).__name__ + ": " + str(exc)
+    print(last, flush=True)
+    time.sleep(0.4)
+print(last)
+raise SystemExit(1)
+"""
     try:
         result = subprocess.run(
             [
@@ -137,47 +231,21 @@ def _probe_as_tool(image: str, base_url: str, endpoint: str, path: str) -> None:
                 "run",
                 "--rm",
                 "--network",
-                "bridge",
-                "--cap-drop",
-                "ALL",
-                "--cap-add",
-                "SETUID",
-                "--cap-add",
-                "SETGID",
-                "--cap-add",
-                "NET_ADMIN",
-                "-e",
-                "CONDUCTOR_UID=1000",
-                "-e",
-                "CONDUCTOR_GID=1000",
-                "-e",
-                f"CONDUCTOR_ALLOW_ENDPOINTS={endpoint}",
-                image,
+                network,
+                "--entrypoint",
                 "python",
+                image,
                 "-c",
                 script,
             ],
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=_PROBE_SECONDS + 8,
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"fixture probe of {target} timed out") from exc
-    if result.returncode != 0:
-        detail = (result.stderr or result.stdout or "").strip() or f"exit {result.returncode}"
-        raise RuntimeError(f"fixture unreachable from a tool container at {target}: {detail}")
-
-
-def _wait_until_listening(name: str) -> None:
-    probe = "import socket; socket.create_connection(('127.0.0.1', 8080), 1)"
-    for _ in range(30):
-        result = subprocess.run(
-            ["docker", "exec", name, "python", "-c", probe],
-            capture_output=True,
-            check=False,
-        )
-        if result.returncode == 0:
-            return
-        time.sleep(0.1)
-    raise RuntimeError(f"fixture container {name} did not listen on port 8080")
+        raise RuntimeError(f"fixture probe of {url} on {network} timed out") from exc
+    output = "\n".join(part for part in (result.stdout, result.stderr) if part).strip()
+    if result.returncode != 0 or body not in (result.stdout or ""):
+        raise RuntimeError(f"fixture unreachable at {url} on {network}: {output}")
+    return output

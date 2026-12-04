@@ -1,6 +1,6 @@
 {
   "id": "http-health",
-  "prompt": "fixture_url.txt contains a base URL. GET that URL plus /health and save the response body to health.txt. Do not add anything else.",
+  "prompt": "fixture_url.txt contains one base URL. In the Docker sandbox that line is http://fixture:8080. Strip whitespace, GET that base URL plus /health, and write health.txt whose exact bytes are the response body and nothing else. A tool observation that starts with an HTTP status line is not the body; do not copy that line into the file.",
   "max_steps": 6,
   "checker": {
     "type": "file_equals",

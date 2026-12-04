@@ -99,6 +99,52 @@ def render_markdown(result: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def render_trace(result: dict[str, Any], task_id: str | None = None) -> str:
+    """Print checker verdicts and tool observations for one result file."""
+
+    tasks = list(result.get("tasks") or [])
+    if task_id is not None:
+        tasks = [task for task in tasks if task.get("id") == task_id]
+        if not tasks:
+            return f"no task {task_id} in this result\n"
+    lines: list[str] = []
+    for task in tasks:
+        lines.append(f"task {task.get('id')}")
+        attempts = list(task.get("attempts") or [])
+        if not attempts:
+            lines.append("no attempts")
+            lines.append("")
+            continue
+        for attempt in attempts:
+            lines.append(f"attempt {attempt.get('index')}")
+            lines.append(f"run_id {attempt.get('run_id')}")
+            lines.append(f"passed {attempt.get('passed')} status {attempt.get('status')}")
+            fixture_url = attempt.get("fixture_url")
+            if fixture_url:
+                lines.append(f"fixture_url {fixture_url}")
+            lines.append("detail:")
+            lines.append(str(attempt.get("detail") or ""))
+            probe = attempt.get("probe_output")
+            if probe:
+                lines.append("probe:")
+                lines.append(str(probe))
+            observations = attempt.get("observations") or []
+            if not observations:
+                lines.append(
+                    "observations: none in this file. "
+                    "conductor show RUN_ID prints the event log when Postgres still has the run."
+                )
+            else:
+                lines.append("observations:")
+                for item in observations:
+                    flag = "error" if item.get("is_error") else "ok"
+                    arguments = json.dumps(item.get("arguments") or {}, ensure_ascii=False)
+                    lines.append(f"- {item.get('name')} {flag} {arguments}")
+                    lines.append(str(item.get("output") or ""))
+            lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def format_usd(value: object) -> str:
     """Fixed-point dollars. `str(Decimal)` can print `0E-8`."""
 

@@ -21,7 +21,7 @@ import subprocess
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -62,6 +62,9 @@ class AttemptRecord:
     cached_calls: int
     fresh_calls: int
     wall_seconds: float
+    fixture_url: str | None = None
+    probe_output: str = ""
+    observations: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def cached(self) -> bool:
@@ -159,8 +162,8 @@ def _attempt(
     fixture_url: str | None = None
     try:
         if task.fixture_server is not None and salted.sandbox == "docker":
-            # Default bridge, iptables limited to the fixture's ip:port.
-            # The fixture's start() proves a tool container can fetch it.
+            # Internal network. Tool containers join it and open
+            # http://fixture:8080. No iptables and no NET_ADMIN.
             docker_fixture = DockerFixture(task.fixture_server, image=salted.sandbox_image)
             try:
                 fixture_url = docker_fixture.start()
@@ -169,12 +172,9 @@ def _attempt(
                     task,
                     attempt,
                     detail=f"fixture unreachable: {exc}",
+                    probe_output=docker_fixture.probe_output or str(exc),
                 )
-            salted = replace(
-                salted,
-                sandbox_network="",
-                sandbox_allow_endpoints=docker_fixture.endpoint,
-            )
+            salted = replace(salted, sandbox_network=docker_fixture.network)
         elif task.fixture_server is not None:
             server = _FixtureServer(task.fixture_server)
             server.start()
@@ -225,6 +225,9 @@ def _attempt(
             status=state.status,
             detail=detail,
             wall_seconds=wall,
+            fixture_url=fixture_url,
+            probe_output=docker_fixture.probe_output if docker_fixture is not None else "",
+            observations=_observations(events),
             **usage,
         )
     finally:
@@ -331,6 +334,9 @@ def _assemble(
                         "model_input_tokens": item.model_input_tokens,
                         "model_output_tokens": item.model_output_tokens,
                         "wall_seconds": item.wall_seconds,
+                        "fixture_url": item.fixture_url,
+                        "probe_output": item.probe_output,
+                        "observations": item.observations,
                     }
                     for item in attempts
                 ],
@@ -366,7 +372,13 @@ def _assemble(
     }
 
 
-def _empty_attempt(task: Task, attempt: int, *, detail: str) -> AttemptRecord:
+def _empty_attempt(
+    task: Task,
+    attempt: int,
+    *,
+    detail: str,
+    probe_output: str = "",
+) -> AttemptRecord:
     zero = Decimal("0")
     return AttemptRecord(
         task_id=task.id,
@@ -384,7 +396,26 @@ def _empty_attempt(task: Task, attempt: int, *, detail: str) -> AttemptRecord:
         cached_calls=0,
         fresh_calls=0,
         wall_seconds=0.0,
+        probe_output=probe_output,
     )
+
+
+def _observations(events: list[Event]) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for event in events:
+        if event.type != EventType.OBSERVATION:
+            continue
+        payload = event.payload
+        arguments = payload.get("arguments")
+        rows.append(
+            {
+                "name": payload.get("name"),
+                "arguments": arguments if isinstance(arguments, dict) else {},
+                "output": str(payload.get("output") or ""),
+                "is_error": bool(payload.get("is_error")),
+            }
+        )
+    return rows
 
 
 def _with_tool_errors(detail: str, events: list[Event]) -> str:

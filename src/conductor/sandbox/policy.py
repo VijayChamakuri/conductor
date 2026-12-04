@@ -22,6 +22,10 @@ class SandboxPolicy:
     pids_limit: int = 128
     tmpfs_size: str = "16m"
     allow_cidrs: tuple[str, ...] = ()
+    # A `docker run --network` value. When set, tool containers use it and
+    # do not use the bridge allowlist. Eval fixtures pass `container:<name>`
+    # so the tool shares the fixture namespace (loopback only, no other route).
+    network: str = ""
 
     @property
     def allow_csv(self) -> str:
@@ -82,7 +86,7 @@ def docker_run_command(
         "--init",
         "--read-only",
         "--network",
-        "none" if not policy.allow_cidrs else "bridge",
+        _network_name(policy),
         "--cap-drop",
         "ALL",
         "--cap-add",
@@ -106,10 +110,9 @@ def docker_run_command(
         "--mount",
         f"type=bind,src={guest},dst=/opt/conductor/guest.py,readonly",
     ]
-    if policy.allow_cidrs:
-        # The fixture server and any explicit allowlist host are reached via
-        # the host gateway. host-gateway is Docker's portable name for it,
-        # including Docker Desktop on macOS.
+    if policy.allow_cidrs and not policy.network:
+        # Explicit allowlist: bridge plus iptables. host-gateway is how a
+        # listed host on the machine is reached, including Docker Desktop.
         command.extend(
             ["--cap-add", "NET_ADMIN", "--add-host", "host.docker.internal:host-gateway"]
         )
@@ -124,3 +127,11 @@ def docker_run_command(
         ]
     )
     return command
+
+
+def _network_name(policy: SandboxPolicy) -> str:
+    if policy.network:
+        return policy.network
+    if policy.allow_cidrs:
+        return "bridge"
+    return "none"

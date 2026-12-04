@@ -65,7 +65,7 @@ def render_markdown(result: dict[str, Any]) -> str:
             "",
             (
                 f"Mean pass@1 `{_fmt(summary.get('pass_at_1_mean'))}`. "
-                f"Mean pass@{k} `{_fmt(summary.get('pass_at_k_mean'))}`."
+                f"Mean pass@k `{_fmt(summary.get('pass_at_k_mean'))}` (k={k})."
             ),
             (
                 f"Total cost USD `{summary.get('total_cost_usd')}`. "

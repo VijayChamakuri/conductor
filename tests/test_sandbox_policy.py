@@ -54,3 +54,17 @@ def test_allowlist_opens_bridge_and_records_cidrs() -> None:
     assert argv[argv.index("--network") + 1] == "bridge"
     assert "NET_ADMIN" in argv
     assert env["CONDUCTOR_ALLOW_CIDRS"] == "10.0.0.1"
+
+
+def test_fixture_namespace_is_not_the_bridge() -> None:
+    policy = SandboxPolicy(network="container:conductor-fix-abc")
+    argv = docker_run_command(
+        name="conductor-test",
+        policy=policy,
+        workspace="/tmp/ws",
+        guest="/tmp/guest.py",
+        env=sandbox_env({}, policy),
+    )
+    assert argv[argv.index("--network") + 1] == "container:conductor-fix-abc"
+    assert "NET_ADMIN" not in argv
+    assert "host.docker.internal" not in argv

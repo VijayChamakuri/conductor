@@ -161,6 +161,45 @@ def test_eval_dollar_cap_stops_cleanly(store: Store, settings) -> None:  # type:
     assert Decimal(payload["summary"]["total_cost_usd"]) > Decimal("0.001")
 
 
+def test_report_names_pass_at_k_even_when_k_is_1() -> None:
+    text = render_markdown(
+        {
+            "k": 1,
+            "finished_at": "2026-12-04T00:00:00+00:00",
+            "provider": "anthropic",
+            "model": "claude-haiku-5-5",
+            "sandbox": "docker",
+            "stopped_reason": None,
+            "tasks": [
+                {
+                    "id": "write-hello",
+                    "successes": 0,
+                    "attempts_recorded": 1,
+                    "pass_at_1": 0.9,
+                    "pass_at_k": 0.4,
+                    "flaky": False,
+                    "cost_usd": "0.0094",
+                    "tokens": 10,
+                    "wall_seconds": 1.0,
+                }
+            ],
+            "summary": {
+                "tasks": 1,
+                "solved": 0,
+                "pass_at_1_mean": 0.9,
+                "pass_at_k_mean": 0.4,
+                "total_cost_usd": "0.0094",
+                "cost_per_solved_usd": None,
+                "total_tokens": 10,
+                "flaky": [],
+            },
+        }
+    )
+    assert "Mean pass@1 `0.900`" in text
+    assert "Mean pass@k `0.400`" in text
+    assert text.count("Mean pass@1") == 1
+
+
 def test_eval_cli_smoke(store: Store, tmp_path) -> None:  # type: ignore[no-untyped-def]
     del store
     result = runner.invoke(

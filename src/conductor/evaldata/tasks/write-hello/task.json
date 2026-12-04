@@ -1,6 +1,6 @@
 {
   "id": "write-hello",
-  "prompt": "Create a file named hello.txt whose contents are exactly: hello from conductor",
+  "prompt": "Create hello.txt whose exact contents are the characters hello from conductor followed by a single newline and nothing else.",
   "max_steps": 6,
   "checker": {
     "type": "file_equals",

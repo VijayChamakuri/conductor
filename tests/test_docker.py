@@ -5,16 +5,22 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from conductor.eval.runner import run_eval
+from conductor.eval.tasks import load_tasks
 from conductor.loop import start_run
 from conductor.models.fake import FakeProvider, ScriptStep
 from conductor.sandbox.docker_exec import DockerExecutor
+from conductor.sandbox.fixture import DockerFixture
 from conductor.sandbox.policy import SandboxPolicy
 from conductor.store import Store
 from conductor.tools.base import ToolContext
+from tests.test_eval import _script
 
 pytestmark = pytest.mark.skipif(
     subprocess.run(["docker", "info"], capture_output=True, check=False).returncode != 0,
@@ -168,6 +174,59 @@ def test_secrets_do_not_enter_the_container_or_the_event_log(
     assert secret not in blob
     direct = _executor().execute("shell", {"command": "printenv"}, _ctx(tmp_path / "ws", env))
     assert secret not in direct.output
+
+
+def test_write_hello_checker_passes_under_docker(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    payload = run_eval(
+        tasks=load_tasks(["write-hello"]),
+        settings=replace(settings, sandbox="docker"),
+        store=store,
+        provider_factory=lambda task, attempt, salted: FakeProvider(script=_script(task.id)),
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-docker-hello",
+    )
+    assert payload["tasks"][0]["successes"] == 1, payload["tasks"][0]
+
+
+def test_http_health_reaches_only_the_fixture(store: Store, settings, tmp_path: Path) -> None:
+    payload = run_eval(
+        tasks=load_tasks(["http-health"]),
+        settings=replace(settings, sandbox="docker"),
+        store=store,
+        provider_factory=lambda task, attempt, salted: FakeProvider(script=_script(task.id)),
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-docker-http",
+    )
+    assert payload["tasks"][0]["successes"] == 1, payload["tasks"][0]["attempts"]
+
+    fixture = DockerFixture({"/health": "ok\n"}, image="conductor-sandbox:local")
+    fixture.start()
+    try:
+        executor = DockerExecutor(SandboxPolicy(network=fixture.network))
+        allowed = executor.execute(
+            "http",
+            {"method": "GET", "url": fixture.url + "/health"},
+            _ctx(tmp_path / "allow"),
+        )
+        assert not allowed.is_error, allowed.output
+        assert "ok" in allowed.output
+        blocked = executor.execute(
+            "shell",
+            {
+                "command": (
+                    "python -c 'import socket; socket.create_connection((\"1.1.1.1\", 443), 3)'"
+                ),
+                "timeout_seconds": 10,
+            },
+            _ctx(tmp_path / "block"),
+        )
+        assert blocked.is_error, blocked.output
+    finally:
+        fixture.stop()
 
 
 def _uuid(value: str | None):

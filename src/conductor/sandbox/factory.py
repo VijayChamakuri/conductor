@@ -23,7 +23,8 @@ def build_executor(settings: Settings) -> ToolExecutor:
                 memory=settings.sandbox_memory,
                 cpus=settings.sandbox_cpus,
                 pids_limit=settings.sandbox_pids,
-                allow_cidrs=allow,
+                allow_cidrs=() if settings.sandbox_network else allow,
+                network=settings.sandbox_network,
             )
         )
     raise ConfigError(f"unknown sandbox {settings.sandbox!r}")

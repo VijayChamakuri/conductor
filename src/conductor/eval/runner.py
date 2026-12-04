@@ -34,6 +34,7 @@ from conductor.fold import fold
 from conductor.loop import continue_run, prepare_run
 from conductor.models.base import ModelProvider
 from conductor.sandbox.factory import build_executor
+from conductor.sandbox.fixture import DockerFixture
 from conductor.store import Store
 
 ProviderFactory = Callable[[Task, int, Settings], ModelProvider]
@@ -139,26 +140,29 @@ def _attempt(
         sandbox=settings.sandbox,
     )
     server: _FixtureServer | None = None
+    docker_fixture: DockerFixture | None = None
     prompt = task.prompt
-    allow = salted.sandbox_allow
+    fixture_url: str | None = None
     try:
-        if task.fixture_server is not None:
+        if task.fixture_server is not None and salted.sandbox == "docker":
+            # The fixture listens on loopback inside an internal-network
+            # namespace. Tool containers share that namespace, so they can
+            # open the fixture and cannot open any other host.
+            docker_fixture = DockerFixture(task.fixture_server, image=salted.sandbox_image)
+            fixture_url = docker_fixture.start()
+            salted = replace(salted, sandbox_network=docker_fixture.network)
+        elif task.fixture_server is not None:
             server = _FixtureServer(task.fixture_server)
             server.start()
-            if salted.sandbox == "docker":
-                prompt = prompt.replace("{{FIXTURE_URL}}", server.docker_url)
-                extra = "host.docker.internal"
-                allow = ",".join(part for part in (allow, extra) if part)
-                salted = replace(salted, sandbox_allow=allow)
-            else:
-                prompt = prompt.replace("{{FIXTURE_URL}}", server.local_url)
+            fixture_url = server.local_url
+        if fixture_url is not None:
+            prompt = prompt.replace("{{FIXTURE_URL}}", fixture_url)
         started = datetime.now(UTC)
         run_id = prepare_run(store=store, task=prompt, settings=salted)
         workspace = salted.workspace_root / str(run_id)
         _copy_fixtures(task, workspace)
-        if server is not None:
-            visible = server.docker_url if salted.sandbox == "docker" else server.local_url
-            (workspace / "fixture_url.txt").write_text(visible + "\n", encoding="utf-8")
+        if fixture_url is not None:
+            (workspace / "fixture_url.txt").write_text(fixture_url + "\n", encoding="utf-8")
         provider = provider_factory(task, attempt, salted)
         executor = build_executor(salted)
         try:
@@ -201,6 +205,8 @@ def _attempt(
     finally:
         if server is not None:
             server.stop()
+        if docker_fixture is not None:
+            docker_fixture.stop()
 
 
 def _copy_fixtures(task: Task, workspace: Path) -> None:
@@ -353,7 +359,3 @@ class _FixtureServer:
     @property
     def local_url(self) -> str:
         return f"http://127.0.0.1:{self.port}"
-
-    @property
-    def docker_url(self) -> str:
-        return f"http://host.docker.internal:{self.port}"

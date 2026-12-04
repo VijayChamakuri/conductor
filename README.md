@@ -235,7 +235,7 @@ docker build -t conductor-sandbox:local docker
 uv run conductor run "Create hello.txt containing hello from conductor" --sandbox docker
 ```
 
-The container has no network unless `CONDUCTOR_SANDBOX_ALLOW` lists hosts or CIDRs, a read-only root, a pid and memory limit, and an environment that is not a copy of yours. The workspace is mounted at `/workspace`. Details are in [ADR 0006](docs/adr/0006-docker-sandbox.md).
+The container has no network unless `CONDUCTOR_SANDBOX_ALLOW` lists hosts or CIDRs, a read-only root, a pid and memory limit, and an environment that is not a copy of yours. The workspace is mounted at `/workspace`. An eval task that declares a fixture server is the exception: its containers share the fixture's network namespace on an internal network and can open only that server. Details are in [ADR 0006](docs/adr/0006-docker-sandbox.md).
 
 ## Eval
 

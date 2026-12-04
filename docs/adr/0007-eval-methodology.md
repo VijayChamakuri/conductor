@@ -14,6 +14,8 @@ Caching every identical request is how Day 1 makes reruns free. If attempt 2 of 
 
 Tasks are data under `src/conductor/evaldata/tasks/<id>/`. Each directory has `task.json` (id, prompt, checker, fixture list, optional fixture server) and, for the harness test only, `gold.json`. Fixture files are copied into the run workspace. `gold.json` is not.
 
+A task with a fixture server gets a URL written to `fixture_url.txt` before the model runs. On the local executor that URL is `127.0.0.1` on a port the host picked. On the Docker executor the fixture is a container on an internal network and the URL is `http://127.0.0.1:8080` inside that container's network namespace (ADR 0006). Tool containers share the namespace for the attempt. Tasks without a fixture server stay on `--network none`.
+
 A checker is a small deterministic program: file contents, substrings, or `python -m unittest` on a fixture test. The eval never asks a model whether a task passed.
 
 `pass@k` is the unbiased estimator `1 - comb(n - c, k) / comb(n, k)` with `n` attempts and `c` successes. It is reported only when a task actually recorded at least `k` attempts. pass@1 is that estimator at k=1, which is `c / n`. A task is flaky when `n > 1` and some attempts passed and some failed. Cost per solved task is the total estimated spend divided by the number of tasks with at least one success. If none were solved, that field is null rather than a made-up rate.

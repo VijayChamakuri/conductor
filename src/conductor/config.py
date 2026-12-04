@@ -47,6 +47,10 @@ class Settings:
     sandbox_pids: int = 128
     cache_salt: str = ""
     eval_max_dollars: Decimal = Decimal("2")
+    # Ephemeral `docker run --network` value for this attempt. Empty means
+    # the usual none-or-allowlist choice. Not a secret and not stable
+    # across processes.
+    sandbox_network: str = ""
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:

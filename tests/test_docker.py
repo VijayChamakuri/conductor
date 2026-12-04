@@ -68,6 +68,7 @@ def test_http_tool_is_denied_without_an_allowlist(tmp_path: Path) -> None:
         _ctx(tmp_path / "ws"),
     )
     assert result.is_error, result.output
+    assert "request failed: GET http://1.1.1.1/" in result.output
 
 
 def test_timeout_kills_the_container(tmp_path: Path) -> None:
@@ -206,7 +207,8 @@ def test_http_health_reaches_only_the_fixture(store: Store, settings, tmp_path: 
     fixture = DockerFixture({"/health": "ok\n"}, image="conductor-sandbox:local")
     fixture.start()
     try:
-        executor = DockerExecutor(SandboxPolicy(network=fixture.network))
+        assert "127.0.0.1" not in fixture.url
+        executor = DockerExecutor(SandboxPolicy(allow_endpoints=(fixture.endpoint,)))
         allowed = executor.execute(
             "http",
             {"method": "GET", "url": fixture.url + "/health"},

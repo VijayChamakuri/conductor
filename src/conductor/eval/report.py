@@ -8,6 +8,7 @@ the JSON a run wrote.
 from __future__ import annotations
 
 import json
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -41,7 +42,7 @@ def render_markdown(result: dict[str, Any]) -> str:
         lines.append("")
     lines.extend(
         [
-            "| task | successes | pass@1 | pass@k | cost USD | tokens | wall s | flaky |",
+            "| task | successes | pass@1 | pass@k | model USD | tokens | wall s | flaky |",
             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
         ]
     )
@@ -54,12 +55,19 @@ def render_markdown(result: dict[str, Any]) -> str:
                 n=task["attempts_recorded"],
                 p1=_fmt(task.get("pass_at_1")),
                 pk=_fmt(task.get("pass_at_k")),
-                cost=task["cost_usd"],
+                cost=format_usd(task.get("model_cost_usd", task.get("cost_usd"))),
                 tokens=task["tokens"],
                 wall=f"{float(task['wall_seconds']):.3f}",
                 flaky="yes" if task["flaky"] else "no",
             )
         )
+    billed = summary.get("total_billed_cost_usd", summary.get("total_cost_usd"))
+    model_cost = summary.get("total_model_cost_usd", summary.get("total_cost_usd"))
+    cached = summary.get("cached_attempts")
+    recorded = summary.get("attempts")
+    per_solved = summary.get("cost_per_solved_usd")
+    cached_text = "n/a" if cached is None else str(cached)
+    recorded_text = "n/a" if recorded is None else str(recorded)
     lines.extend(
         [
             "",
@@ -68,11 +76,18 @@ def render_markdown(result: dict[str, Any]) -> str:
                 f"Mean pass@k `{_fmt(summary.get('pass_at_k_mean'))}` (k={k})."
             ),
             (
-                f"Total cost USD `{summary.get('total_cost_usd')}`. "
-                f"Cost per solved task USD `{summary.get('cost_per_solved_usd')}`."
+                f"Billed this run USD `{format_usd(billed)}`. "
+                f"Model cost USD `{format_usd(model_cost)}`. "
+                f"Cached attempts `{cached_text}` of `{recorded_text}`."
+            ),
+            (
+                "Cost per solved task USD "
+                f"`{format_usd(per_solved) if per_solved is not None else 'n/a'}` "
+                "from model cost."
             ),
             f"Solved `{summary.get('solved')}` of `{summary.get('tasks')}` tasks. "
-            f"Tokens `{summary.get('total_tokens')}`.",
+            f"Model tokens `{summary.get('total_model_tokens', summary.get('total_tokens'))}`. "
+            f"Billed tokens `{summary.get('total_billed_tokens', summary.get('total_tokens'))}`.",
         ]
     )
     flaky = summary.get("flaky") or []
@@ -82,6 +97,18 @@ def render_markdown(result: dict[str, Any]) -> str:
         lines.append("Flaky tasks: none.")
     lines.append("")
     return "\n".join(lines)
+
+
+def format_usd(value: object) -> str:
+    """Fixed-point dollars. `str(Decimal)` can print `0E-8`."""
+
+    if value is None:
+        return "n/a"
+    try:
+        amount = value if isinstance(value, Decimal) else Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return str(value)
+    return f"{amount:.8f}"
 
 
 def _fmt(value: object) -> str:

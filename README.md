@@ -235,7 +235,7 @@ docker build -t conductor-sandbox:local docker
 uv run conductor run "Create hello.txt containing hello from conductor" --sandbox docker
 ```
 
-The container has no network unless `CONDUCTOR_SANDBOX_ALLOW` lists hosts or CIDRs, a read-only root, a pid and memory limit, and an environment that is not a copy of yours. The workspace is mounted at `/workspace`. An eval task that declares a fixture server is the exception: its containers share the fixture's network namespace on an internal network and can open only that server. Details are in [ADR 0006](docs/adr/0006-docker-sandbox.md).
+The container has no network unless `CONDUCTOR_SANDBOX_ALLOW` lists hosts or CIDRs, a read-only root, a pid and memory limit, and an environment that is not a copy of yours. The workspace is mounted at `/workspace`. An eval task that declares a fixture server is the exception: the fixture listens on the default bridge, and tool containers may open only that address and port. Details are in [ADR 0006](docs/adr/0006-docker-sandbox.md).
 
 ## Eval
 
@@ -254,7 +254,7 @@ uv run conductor eval report results/EVAL_JSON
 uv run conductor eval run --provider anthropic --model claude-haiku-5-5 --sandbox local --k 1 --concurrency 1
 ```
 
-The same command with `--sandbox docker` uses the image built above. `--k 3` is three attempts per task. Each attempt has its own cache key, so attempt 2 is not a free copy of attempt 1. Running the same command again, with the same attempt indexes, is a cache hit.
+The same command with `--sandbox docker` uses the image built above. Add `--no-cache` when the run is a measurement; without it, a repeated attempt replays the cached model response and bills nothing. `--k 3` is three attempts per task. Each attempt has its own cache key, so attempt 2 is not a free copy of attempt 1. Running the same command again, with the same attempt indexes and without `--no-cache`, is a cache hit. The report then shows that billed cost beside the model cost of the cached calls.
 
 The eval stops when estimated spend reaches `CONDUCTOR_EVAL_MAX_DOLLARS` (default `$2`), which is separate from the per-run cap. Published numbers belong in [BENCHMARKS.md](BENCHMARKS.md), and only after a run you executed. That file is a placeholder until then.
 

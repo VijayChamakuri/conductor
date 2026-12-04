@@ -77,7 +77,7 @@ class DockerExecutor:
             )
         if process.returncode != 0 and not stdout.strip():
             detail = (stderr or "").strip() or f"docker exited {process.returncode}"
-            return ToolResult(output=truncate(detail), is_error=True)
+            return ToolResult(output=truncate(f"sandbox failed: {detail}"), is_error=True)
         try:
             parsed = json.loads(stdout)
         except json.JSONDecodeError:

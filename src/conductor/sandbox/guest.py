@@ -183,7 +183,7 @@ def _http(arguments: dict[str, Any]) -> tuple[str, bool]:
         rendered = f"HTTP {response.status}\n{text}"
         return rendered, response.status >= 400
     except OSError as exc:
-        return f"request failed: {exc}", True
+        return f"request failed: {method} {url}: {exc}", True
     finally:
         connection.close()
 

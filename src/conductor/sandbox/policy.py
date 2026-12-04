@@ -22,14 +22,21 @@ class SandboxPolicy:
     pids_limit: int = 128
     tmpfs_size: str = "16m"
     allow_cidrs: tuple[str, ...] = ()
-    # A `docker run --network` value. When set, tool containers use it and
-    # do not use the bridge allowlist. Eval fixtures pass `container:<name>`
-    # so the tool shares the fixture namespace (loopback only, no other route).
+    # `ip:port` pairs. Tool containers join the default bridge and iptables
+    # accepts TCP only to those sockets. Eval fixtures use this so the task
+    # can open the fixture and nothing else.
+    allow_endpoints: tuple[str, ...] = ()
+    # A `docker run --network` value. When set, it wins over the bridge choice
+    # above. Empty means `none`, or `bridge` when an allowlist is set.
     network: str = ""
 
     @property
     def allow_csv(self) -> str:
         return ",".join(self.allow_cidrs)
+
+    @property
+    def endpoint_csv(self) -> str:
+        return ",".join(self.allow_endpoints)
 
 
 def container_identity() -> tuple[int, int]:
@@ -63,6 +70,8 @@ def sandbox_env(host: Mapping[str, str], policy: SandboxPolicy) -> dict[str, str
             env[key] = value
     if policy.allow_csv:
         env["CONDUCTOR_ALLOW_CIDRS"] = policy.allow_csv
+    if policy.endpoint_csv:
+        env["CONDUCTOR_ALLOW_ENDPOINTS"] = policy.endpoint_csv
     return env
 
 
@@ -110,12 +119,12 @@ def docker_run_command(
         "--mount",
         f"type=bind,src={guest},dst=/opt/conductor/guest.py,readonly",
     ]
+    if _needs_net_admin(policy):
+        command.extend(["--cap-add", "NET_ADMIN"])
     if policy.allow_cidrs and not policy.network:
-        # Explicit allowlist: bridge plus iptables. host-gateway is how a
-        # listed host on the machine is reached, including Docker Desktop.
-        command.extend(
-            ["--cap-add", "NET_ADMIN", "--add-host", "host.docker.internal:host-gateway"]
-        )
+        # Hostname allowlist: host-gateway is how a listed host on the machine
+        # is reached, including Docker Desktop.
+        command.extend(["--add-host", "host.docker.internal:host-gateway"])
     for key, value in env.items():
         command.extend(["-e", f"{key}={value}"])
     command.extend(
@@ -132,6 +141,12 @@ def docker_run_command(
 def _network_name(policy: SandboxPolicy) -> str:
     if policy.network:
         return policy.network
-    if policy.allow_cidrs:
+    if policy.allow_cidrs or policy.allow_endpoints:
         return "bridge"
     return "none"
+
+
+def _needs_net_admin(policy: SandboxPolicy) -> bool:
+    if policy.network and policy.network != "bridge":
+        return False
+    return bool(policy.allow_cidrs or policy.allow_endpoints)

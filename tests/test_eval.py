@@ -161,6 +161,159 @@ def test_eval_dollar_cap_stops_cleanly(store: Store, settings) -> None:  # type:
     assert Decimal(payload["summary"]["total_cost_usd"]) > Decimal("0.001")
 
 
+def test_changed_prompt_or_tool_schema_misses_the_cache(store: Store) -> None:
+    from conductor.messages import Message, ModelRequest, ToolSpec
+    from conductor.models.router import CachingProvider, request_cache_key
+    from conductor.prompts import SYSTEM_PROMPT
+
+    inner = FakeProvider(script=(ScriptStep(answer="done", input_tokens=30, output_tokens=5),))
+    caching = CachingProvider(inner, store, enabled=True)
+    tools = (
+        ToolSpec(
+            name="file",
+            description="Read and write workspace files.",
+            parameters={"type": "object"},
+        ),
+    )
+    other_tools = (
+        ToolSpec(
+            name="file",
+            description="Read and write workspace files.",
+            parameters={"type": "object", "properties": {"path": {"type": "string"}}},
+        ),
+    )
+
+    def ask(task: str, specs: tuple[ToolSpec, ...], salt: str) -> None:
+        caching.complete(
+            ModelRequest(
+                provider="anthropic",
+                model="claude-haiku-5-5",
+                system=SYSTEM_PROMPT,
+                messages=(Message(role="user", content=task),),
+                tools=specs,
+                temperature=0,
+                max_output_tokens=1024,
+                thinking="disabled",
+                effort="low",
+                cache_salt=salt,
+            )
+        )
+
+    ask("Create hello.txt", tools, "write-hello:0")
+    assert inner.calls == 1
+    ask("Create hello.txt", tools, "write-hello:0")
+    assert inner.calls == 1
+    ask("Create hello.txt with a trailing newline.", tools, "write-hello:0")
+    assert inner.calls == 2
+    ask("Create hello.txt", other_tools, "write-hello:0")
+    assert inner.calls == 3
+    ask("Create hello.txt", tools, "write-hello:1")
+    assert inner.calls == 4
+
+    same = ModelRequest(
+        provider="anthropic",
+        model="claude-haiku-5-5",
+        system=SYSTEM_PROMPT,
+        messages=(Message(role="user", content="Create hello.txt"),),
+        tools=tools,
+        temperature=0,
+        max_output_tokens=1024,
+        thinking="disabled",
+        effort="low",
+        cache_salt="write-hello:0",
+    )
+    changed_model = replace(same, model="claude-haiku-4-5")
+    changed_system = replace(same, system=SYSTEM_PROMPT + "\nExtra line.\n")
+    assert request_cache_key(same) != request_cache_key(changed_model)
+    assert request_cache_key(same) != request_cache_key(changed_system)
+
+
+def test_cached_rerun_keeps_model_cost_and_no_cache_bills_again(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    priced = replace(settings, provider="anthropic", model="claude-haiku-5-5", cache_enabled=True)
+    provider = FakeProvider(script=_script("write-hello"))
+
+    def factory(task, attempt, salted):  # type: ignore[no-untyped-def]
+        del task, attempt, salted
+        return provider
+
+    first = run_eval(
+        tasks=load_tasks(["write-hello"]),
+        settings=priced,
+        store=store,
+        provider_factory=factory,
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-fresh",
+    )
+    calls_after_first = provider.calls
+    model_cost = Decimal(first["summary"]["total_model_cost_usd"])
+    assert model_cost > 0
+    assert Decimal(first["summary"]["total_billed_cost_usd"]) == model_cost
+    assert first["summary"]["cached_attempts"] == 0
+    assert first["tasks"][0]["attempts"][0]["cached"] is False
+    assert "0E" not in first["summary"]["cost_per_solved_usd"]
+
+    second = run_eval(
+        tasks=load_tasks(["write-hello"]),
+        settings=priced,
+        store=store,
+        provider_factory=factory,
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-cached",
+    )
+    assert provider.calls == calls_after_first
+    assert Decimal(second["summary"]["total_billed_cost_usd"]) == 0
+    assert Decimal(second["summary"]["total_model_cost_usd"]) == model_cost
+    assert second["summary"]["cached_attempts"] == 1
+    assert second["tasks"][0]["attempts"][0]["cached"] is True
+    assert second["summary"]["total_billed_tokens"] == 0
+    assert second["summary"]["total_model_tokens"] == first["summary"]["total_model_tokens"]
+    text = render_markdown(second)
+    assert "Billed this run USD `0.00000000`" in text
+    assert f"Model cost USD `{second['summary']['total_model_cost_usd']}`" in text
+    assert "Cached attempts `1` of `1`" in text
+    assert "0E-8" not in text
+    assert "0E" not in second["summary"]["cost_per_solved_usd"]
+
+    third = run_eval(
+        tasks=load_tasks(["write-hello"]),
+        settings=replace(priced, cache_enabled=False),
+        store=store,
+        provider_factory=factory,
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-nocache",
+    )
+    assert provider.calls > calls_after_first
+    assert Decimal(third["summary"]["total_billed_cost_usd"]) == model_cost
+    assert third["summary"]["cached_attempts"] == 0
+
+
+def test_failed_attempt_records_the_tool_error(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    script = (
+        ScriptStep(tool_name="shell", arguments={"command": "python -c 'raise SystemExit(3)'"}),
+        ScriptStep(answer="gave up"),
+    )
+    payload = run_eval(
+        tasks=load_tasks(["write-hello"]),
+        settings=settings,
+        store=store,
+        provider_factory=lambda task, attempt, salted: FakeProvider(script=script),
+        k=1,
+        concurrency=1,
+        eval_max_dollars=Decimal("2"),
+        results_dir=settings.workspace_root / "results-tool-error",
+    )
+    detail = payload["tasks"][0]["attempts"][0]["detail"]
+    assert "missing hello.txt" in detail
+    assert "shell error:" in detail
+    assert "exited 3" in detail
+
+
 def test_report_names_pass_at_k_even_when_k_is_1() -> None:
     text = render_markdown(
         {
@@ -198,6 +351,55 @@ def test_report_names_pass_at_k_even_when_k_is_1() -> None:
     assert "Mean pass@1 `0.900`" in text
     assert "Mean pass@k `0.400`" in text
     assert text.count("Mean pass@1") == 1
+
+
+def test_report_renders_scientific_decimals_as_fixed_point() -> None:
+    text = render_markdown(
+        {
+            "k": 1,
+            "finished_at": "2026-12-04T00:00:00+00:00",
+            "provider": "anthropic",
+            "model": "claude-haiku-5-5",
+            "sandbox": "docker",
+            "stopped_reason": None,
+            "tasks": [
+                {
+                    "id": "write-hello",
+                    "successes": 1,
+                    "attempts_recorded": 1,
+                    "pass_at_1": 1.0,
+                    "pass_at_k": 1.0,
+                    "flaky": False,
+                    "cost_usd": "0E-8",
+                    "model_cost_usd": "5E-4",
+                    "tokens": 0,
+                    "wall_seconds": 1.0,
+                }
+            ],
+            "summary": {
+                "tasks": 1,
+                "solved": 1,
+                "pass_at_1_mean": 1.0,
+                "pass_at_k_mean": 1.0,
+                "total_cost_usd": "0E-8",
+                "total_billed_cost_usd": "0E-8",
+                "total_model_cost_usd": "5E-4",
+                "cost_per_solved_usd": "0E-8",
+                "total_tokens": 0,
+                "total_billed_tokens": 0,
+                "total_model_tokens": 40,
+                "cached_attempts": 1,
+                "attempts": 1,
+                "flaky": [],
+            },
+        }
+    )
+    assert "0E-8" not in text
+    assert "5E-4" not in text
+    assert "Billed this run USD `0.00000000`" in text
+    assert "Model cost USD `0.00050000`" in text
+    assert "Cost per solved task USD `0.00000000`" in text
+    assert "| write-hello | 1/1 | 1.000 | 1.000 | 0.00050000 | 0 | 1.000 | no |" in text
 
 
 def test_eval_cli_smoke(store: Store, tmp_path) -> None:  # type: ignore[no-untyped-def]

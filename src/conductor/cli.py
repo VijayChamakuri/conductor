@@ -208,12 +208,21 @@ def eval_run(
         str,
         typer.Option("--results-dir", help="Where the JSON and markdown are written."),
     ] = "results",
+    no_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-cache",
+            help="Call the model even when this request is already cached.",
+        ),
+    ] = False,
 ) -> None:
     """Run the eval set. Checkers decide pass or fail. No model grades a model."""
 
     settings = _settings(provider=provider, model=model, sandbox=sandbox)
     if max_eval_dollars is not None:
         settings = replace(settings, eval_max_dollars=Decimal(str(max_eval_dollars)))
+    if no_cache:
+        settings = replace(settings, cache_enabled=False)
     selected = [part.strip() for part in tasks.split(",") if part.strip()] if tasks else None
     try:
         loaded = load_tasks(selected)
@@ -241,7 +250,9 @@ def eval_run(
     summary = payload["summary"]
     typer.echo(
         f"solved {summary['solved']}/{summary['tasks']}  "
-        f"cost ${summary['total_cost_usd']}  "
+        f"billed ${summary.get('total_billed_cost_usd', summary['total_cost_usd'])}  "
+        f"model ${summary['total_cost_usd']}  "
+        f"cached {summary.get('cached_attempts', 0)}  "
         f"pass@1 {summary['pass_at_1_mean']}"
     )
     typer.echo(f"json: {payload['json_path']}")

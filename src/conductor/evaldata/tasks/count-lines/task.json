@@ -1,6 +1,6 @@
 {
   "id": "count-lines",
-  "prompt": "Count the lines in lines.txt and write just the number, with a trailing newline, to count.txt.",
+  "prompt": "Count the lines in lines.txt and write the number to count.txt. The file's exact contents are that number followed by a single newline and nothing else.",
   "max_steps": 6,
   "checker": {
     "type": "file_equals",

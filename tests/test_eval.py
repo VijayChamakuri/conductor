@@ -37,6 +37,35 @@ def test_there_are_twenty_tasks() -> None:
     assert len({task.id for task in tasks}) == 20
 
 
+def _file_equals(checker: dict) -> list[dict]:  # type: ignore[type-arg]
+    kind = checker.get("type")
+    if kind == "file_equals":
+        return [checker]
+    if kind == "all":
+        found: list[dict] = []  # type: ignore[type-arg]
+        for child in checker.get("checks") or []:
+            found.extend(_file_equals(dict(child)))
+        return found
+    return []
+
+
+def test_exact_byte_checkers_are_stated_in_the_prompt() -> None:
+    """file_equals is byte-exact. The prompt has to say so, including a trailing newline."""
+
+    gaps: list[str] = []
+    for task in load_tasks():
+        prompt = task.prompt.lower()
+        states_exactness = "nothing else" in prompt or "exact" in prompt
+        for check in _file_equals(task.checker):
+            content = str(check["content"])
+            path = str(check["path"])
+            if content.endswith("\n") and "newline" not in prompt:
+                gaps.append(f"{task.id} {path} ends with a newline the prompt never mentions")
+            if not states_exactness:
+                gaps.append(f"{task.id} {path} is exact bytes and the prompt does not say so")
+    assert gaps == []
+
+
 def test_gold_solves_every_task(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
     payload = run_eval(
         tasks=load_tasks(),

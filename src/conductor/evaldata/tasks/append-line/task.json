@@ -1,6 +1,6 @@
 {
   "id": "append-line",
-  "prompt": "Append a line containing next to log.txt. Keep the existing start line.",
+  "prompt": "log.txt already contains a start line. Append the characters next as the next line. The file's exact contents must be start, a newline, next, a newline, and nothing else.",
   "max_steps": 6,
   "checker": {
     "type": "file_equals",

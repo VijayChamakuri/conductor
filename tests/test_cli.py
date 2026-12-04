@@ -1,0 +1,64 @@
+from pathlib import Path
+from uuid import UUID
+
+from typer.testing import CliRunner
+
+from conductor.cli import app
+from conductor.loop import prepare_run
+from conductor.store import Store
+
+runner = CliRunner()
+
+
+def test_run_show_and_resume(store: Store, settings, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    del tmp_path
+    result = runner.invoke(app, ["run", "Create hello.txt"])
+    assert result.exit_code == 0, result.output
+    assert "status: completed" in result.stdout
+    run_id = _run_id(result.stdout)
+    workspace = settings.workspace_root / run_id
+    assert (workspace / "hello.txt").read_text(encoding="utf-8") == "hello from conductor\n"
+
+    shown = runner.invoke(app, ["show", run_id])
+    assert shown.exit_code == 0
+    assert "RunCompleted" in shown.stdout
+    assert "hello.txt" in shown.stdout
+
+    before = len(store.load_events(UUID(run_id)))
+    resumed = runner.invoke(app, ["resume", run_id])
+    assert resumed.exit_code == 0
+    assert len(store.load_events(UUID(run_id))) == before
+
+
+def test_resume_finishes_a_prepared_run(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    run_id = prepare_run(store=store, task="Create hello.txt", settings=settings)
+    result = runner.invoke(app, ["resume", str(run_id)])
+    assert result.exit_code == 0, result.output
+    assert "status: completed" in result.stdout
+
+
+def test_show_unknown_run_fails() -> None:
+    missing = "00000000-0000-0000-0000-000000000000"
+    result = runner.invoke(app, ["show", missing])
+    assert result.exit_code == 1
+    assert "no run" in f"{result.stderr or ''}{result.stdout}"
+
+
+def test_db_init_is_quiet_when_current() -> None:
+    result = runner.invoke(app, ["db", "init"])
+    assert result.exit_code == 0, result.output
+    assert "up to date" in result.stdout or "applied" in result.stdout
+
+
+def test_help_lists_the_commands() -> None:
+    result = runner.invoke(app, ["--help"])
+    assert result.exit_code == 0
+    for name in ("run", "show", "resume", "db"):
+        assert name in result.stdout
+
+
+def _run_id(output: str) -> str:
+    for line in output.splitlines():
+        if line.startswith("run_id: "):
+            return line.split("run_id: ", 1)[1].strip()
+    raise AssertionError(output)

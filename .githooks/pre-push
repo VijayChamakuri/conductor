@@ -1,0 +1,10 @@
+#!/bin/sh
+# Same lint command as .github/workflows/ci.yml. Import order in tests is
+# easy to miss when Ruff's src roots disagree with CI; this runs before push.
+set -eu
+cd "$(dirname "$0")/.."
+if [ -x "$HOME/.local/bin/uv" ]; then
+  PATH="$HOME/.local/bin:$PATH"
+fi
+uv run ruff check .
+uv run ruff format --check .

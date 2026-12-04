@@ -31,7 +31,7 @@ def test_schemas_accept_valid_calls_and_reject_missing_fields() -> None:
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({}, SHELL_PARAMETERS)
     with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({"operation": "write", "path": "a.txt"}, FILE_PARAMETERS)
+        jsonschema.validate({"path": "a.txt"}, FILE_PARAMETERS)
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate({"method": "DELETE", "url": "https://example.com"}, HTTP_PARAMETERS)
 
@@ -40,6 +40,26 @@ def test_executor_turns_schema_violations_into_observations(tmp_path: Path) -> N
     result = LocalExecutor().execute("shell", {}, _ctx(tmp_path))
     assert result.is_error
     assert "invalid arguments" in result.output
+
+
+def test_file_operation_requirements_are_tool_errors(tmp_path: Path) -> None:
+    """write/patch field rules live in code, not in top-level schema combinators."""
+
+    ctx = _ctx(tmp_path)
+    missing_content = LocalExecutor().execute(
+        "file",
+        {"operation": "write", "path": "a.txt"},
+        ctx,
+    )
+    assert missing_content.is_error
+    assert "content" in missing_content.output
+    missing_patch = LocalExecutor().execute(
+        "file",
+        {"operation": "patch", "path": "a.txt"},
+        ctx,
+    )
+    assert missing_patch.is_error
+    assert "old_string" in missing_patch.output
 
 
 def test_shell_runs_and_times_out(tmp_path: Path) -> None:

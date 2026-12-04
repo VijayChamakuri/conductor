@@ -14,37 +14,38 @@ from conductor.tools.base import ToolContext, ToolError, ToolResult, safe_worksp
 
 MAX_READ_BYTES = 1_000_000
 
+# One object, no top-level oneOf/allOf/anyOf. Anthropic rejects those
+# combinators on a tool's input_schema (HTTP 400, tools.N.custom.input_schema)
+# before the model is called. Which fields each operation needs is checked
+# in FileTool.execute and returned as a tool error the model can read.
 FILE_PARAMETERS: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "operation": {"type": "string", "enum": ["read", "write", "patch"]},
+        "operation": {
+            "type": "string",
+            "enum": ["read", "write", "patch"],
+            "description": (
+                "read needs path. write also needs content. "
+                "patch also needs old_string and new_string."
+            ),
+        },
         "path": {"type": "string", "minLength": 1},
-        "content": {"type": "string", "description": "Full new contents. Required for write."},
+        "content": {
+            "type": "string",
+            "description": "Full new contents. Required for write.",
+        },
         "old_string": {
             "type": "string",
             "minLength": 1,
             "description": "Exact text to replace. Required for patch. Must match once.",
         },
-        "new_string": {"type": "string", "description": "Replacement text. Required for patch."},
+        "new_string": {
+            "type": "string",
+            "description": "Replacement text. Required for patch.",
+        },
     },
     "required": ["operation", "path"],
     "additionalProperties": False,
-    "allOf": [
-        {
-            "if": {
-                "properties": {"operation": {"const": "write"}},
-                "required": ["operation"],
-            },
-            "then": {"required": ["content"]},
-        },
-        {
-            "if": {
-                "properties": {"operation": {"const": "patch"}},
-                "required": ["operation"],
-            },
-            "then": {"required": ["old_string", "new_string"]},
-        },
-    ],
 }
 
 

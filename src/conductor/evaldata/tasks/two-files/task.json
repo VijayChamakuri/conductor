@@ -1,0 +1,21 @@
+{
+  "id": "two-files",
+  "prompt": "Create left.txt whose exact contents are the character L followed by a single newline and nothing else, and right.txt whose exact contents are the character R followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "all",
+    "checks": [
+      {
+        "type": "file_equals",
+        "path": "left.txt",
+        "content": "L\n"
+      },
+      {
+        "type": "file_equals",
+        "path": "right.txt",
+        "content": "R\n"
+      }
+    ]
+  },
+  "fixtures": []
+}

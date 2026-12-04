@@ -1,0 +1,13 @@
+{
+  "id": "fix-reverse",
+  "prompt": "reverse.py should reverse a string. reverse('ab') must be 'ba'. Fix it so test_reverse.py passes. Do not change the test.",
+  "max_steps": 8,
+  "checker": {
+    "type": "python_unittest",
+    "tests": "test_reverse.py"
+  },
+  "fixtures": [
+    "reverse.py",
+    "test_reverse.py"
+  ]
+}

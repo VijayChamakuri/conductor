@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "patch",
+      "path": "app.py",
+      "old_string": "\n# TODO remove this comment\n",
+      "new_string": "\n"
+    }
+  },
+  {
+    "answer": "Removed the TODO."
+  }
+]

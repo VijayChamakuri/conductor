@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "printf '%s\\n' next >> log.txt"
+    }
+  },
+  {
+    "answer": "Appended the line."
+  }
+]

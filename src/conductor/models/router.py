@@ -134,6 +134,7 @@ def request_cache_key(request: ModelRequest) -> str:
         "max_output_tokens": request.max_output_tokens,
         "thinking": request.thinking,
         "effort": request.effort,
+        "cache_salt": request.cache_salt,
         "messages": [message_to_dict(message) for message in request.messages],
         "tools": [tool_spec_to_dict(spec) for spec in request.tools],
     }
@@ -149,6 +150,7 @@ def request_to_dict(request: ModelRequest) -> dict[str, object]:
         "max_output_tokens": request.max_output_tokens,
         "thinking": request.thinking,
         "effort": request.effort,
+        "cache_salt": request.cache_salt,
         "messages": [message_to_dict(message) for message in request.messages],
         "tools": [tool_spec_to_dict(spec) for spec in request.tools],
     }

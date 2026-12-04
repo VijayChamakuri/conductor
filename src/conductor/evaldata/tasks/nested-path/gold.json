@@ -1,0 +1,13 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "dir/sub/leaf.txt",
+      "content": "leaf\n"
+    }
+  },
+  {
+    "answer": "Created the nested file."
+  }
+]

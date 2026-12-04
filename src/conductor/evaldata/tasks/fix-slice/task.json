@@ -1,0 +1,13 @@
+{
+  "id": "fix-slice",
+  "prompt": "first_n in slice.py returns one extra item. first_n([1, 2, 3], 2) must be [1, 2]. Fix it so test_slice.py passes. Do not change the test.",
+  "max_steps": 8,
+  "checker": {
+    "type": "python_unittest",
+    "tests": "test_slice.py"
+  },
+  "fixtures": [
+    "slice.py",
+    "test_slice.py"
+  ]
+}

@@ -37,5 +37,9 @@ jobs:
         run: uv run ruff format --check .
       - name: Typecheck
         run: uv run mypy
+      - name: Build sandbox image
+        run: docker build -t conductor-sandbox:local docker
       - name: Test
         run: uv run pytest
+      - name: Eval smoke
+        run: uv run conductor eval run --provider fake --sandbox local --tasks write-hello --k 1 --concurrency 1

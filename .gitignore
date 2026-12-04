@@ -17,6 +17,9 @@ build/
 # Per-run workspaces created by `conductor run`.
 workspaces/
 
+# Eval output. Paste a real report into BENCHMARKS.md on purpose.
+results/
+
 # Editor and OS
 .idea/
 .DS_Store

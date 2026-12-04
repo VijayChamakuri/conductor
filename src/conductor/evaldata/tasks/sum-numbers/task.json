@@ -1,0 +1,13 @@
+{
+  "id": "sum-numbers",
+  "prompt": "Sum the integers in numbers.txt, one per line, and write the total to sum.txt. The file's exact contents are that total followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "sum.txt",
+    "content": "6\n"
+  },
+  "fixtures": [
+    "numbers.txt"
+  ]
+}

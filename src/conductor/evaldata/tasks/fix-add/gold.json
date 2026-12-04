@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "patch",
+      "path": "add.py",
+      "old_string": "return a + b + 1",
+      "new_string": "return a + b"
+    }
+  },
+  {
+    "answer": "add now returns the sum."
+  }
+]

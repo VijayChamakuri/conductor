@@ -102,6 +102,7 @@ def prepare_run(
                 "thinking": settings.thinking,
                 "effort": settings.effort,
                 "cache_enabled": settings.cache_enabled,
+                "cache_salt": settings.cache_salt,
             },
         ),
     )
@@ -232,6 +233,7 @@ def _request_from_state(state: RunState, executor: ToolExecutor) -> ModelRequest
         max_output_tokens=state.max_output_tokens,
         thinking=state.thinking,
         effort=state.effort,
+        cache_salt=state.cache_salt,
     )
 
 
@@ -252,12 +254,19 @@ def _model_events(
         billed_in = response.input_tokens
         billed_out = response.output_tokens
         cost = estimate_cost_usd(provider, model, billed_in, billed_out)
+    # `model_*` is the cost of the provider call that produced this response,
+    # including when this step is replaying that call from the cache. The
+    # billed fields stay zero on a hit so a rerun does not spend the cap.
+    model_cost = estimate_cost_usd(provider, model, response.input_tokens, response.output_tokens)
     usage = {
         "input_tokens": billed_in,
         "output_tokens": billed_out,
         "estimated_cost_usd": str(cost),
         "reported_input_tokens": response.input_tokens,
         "reported_output_tokens": response.output_tokens,
+        "model_input_tokens": response.input_tokens,
+        "model_output_tokens": response.output_tokens,
+        "model_cost_usd": str(model_cost),
     }
     return [
         NewEvent(

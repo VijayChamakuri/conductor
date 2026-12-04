@@ -52,6 +52,7 @@ strict = true
 packages = ["conductor"]
 mypy_path = "src"
 warn_unused_ignores = true
+exclude = ["evaldata/"]
 
 [[tool.mypy.overrides]]
 module = "jsonschema"

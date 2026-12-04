@@ -1,0 +1,13 @@
+{
+  "id": "json-name",
+  "prompt": "Read data.json and write the name field to name.txt. The file's exact contents are that name followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "name.txt",
+    "content": "ada\n"
+  },
+  "fixtures": [
+    "data.json"
+  ]
+}

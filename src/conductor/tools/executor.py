@@ -39,14 +39,21 @@ class LocalExecutor:
     def specs(self) -> tuple[ToolSpec, ...]:
         return tuple(spec_of(tool) for tool in self._tools.values())
 
-    def execute(self, name: str, arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
+    def argument_error(self, name: str, arguments: dict[str, Any]) -> str | None:
         tool = self._tools.get(name)
         if tool is None:
-            return ToolResult(output=f"unknown tool {name!r}", is_error=True)
+            return f"unknown tool {name!r}"
         try:
             jsonschema.validate(instance=arguments, schema=tool.parameters)
         except jsonschema.ValidationError as exc:
-            return ToolResult(output=f"invalid arguments: {exc.message}", is_error=True)
+            return f"invalid arguments: {exc.message}"
+        return None
+
+    def execute(self, name: str, arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
+        error = self.argument_error(name, arguments)
+        if error is not None:
+            return ToolResult(output=error, is_error=True)
+        tool = self._tools[name]
         try:
             result = tool.execute(dict(arguments), ctx)
         except ToolError as exc:

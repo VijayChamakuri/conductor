@@ -1,0 +1,13 @@
+{
+  "id": "patch-typo",
+  "prompt": "Fix the typo in greet.txt so helo becomes hello. Change only that word and leave the trailing newline in place. The file must contain nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "greet.txt",
+    "content": "hello\n"
+  },
+  "fixtures": [
+    "greet.txt"
+  ]
+}

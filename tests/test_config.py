@@ -53,6 +53,8 @@ def test_example_env_lists_the_documented_variables() -> None:
         "CONDUCTOR_MAX_WALL_SECONDS",
         "CONDUCTOR_MAX_STEPS",
         "CONDUCTOR_CACHE",
+        "CONDUCTOR_SANDBOX",
+        "CONDUCTOR_EVAL_MAX_DOLLARS",
     ):
         assert name in text
     gitignore = Path(".gitignore").read_text(encoding="utf-8")

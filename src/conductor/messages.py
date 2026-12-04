@@ -53,6 +53,10 @@ class ModelRequest:
     max_output_tokens: int
     thinking: str
     effort: str
+    # Separates independent samples that would otherwise share a cache entry.
+    # Empty for ordinary runs. Eval attempts set this so pass@k is not one
+    # cached answer counted k times. See docs/adr/0007-eval-methodology.md.
+    cache_salt: str = ""
 
 
 @dataclass(frozen=True)

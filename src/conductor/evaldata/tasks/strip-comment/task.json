@@ -1,0 +1,13 @@
+{
+  "id": "strip-comment",
+  "prompt": "Remove the TODO comment line from app.py. Leave the function as it is.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_not_contains",
+    "path": "app.py",
+    "text": "TODO"
+  },
+  "fixtures": [
+    "app.py"
+  ]
+}

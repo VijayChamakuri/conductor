@@ -1,0 +1,14 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "patch",
+      "path": "reverse.py",
+      "old_string": "return text",
+      "new_string": "return text[::-1]"
+    }
+  },
+  {
+    "answer": "reverse now flips the string."
+  }
+]

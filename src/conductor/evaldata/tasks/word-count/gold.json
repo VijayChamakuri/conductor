@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "python -c \"print(len(open('speech.txt').read().split()))\" > words.txt"
+    }
+  },
+  {
+    "answer": "There are 3 words."
+  }
+]

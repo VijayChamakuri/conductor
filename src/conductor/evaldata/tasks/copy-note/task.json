@@ -1,0 +1,13 @@
+{
+  "id": "copy-note",
+  "prompt": "Copy note.txt into copy.txt. The copy's exact bytes match note.txt, including its trailing newline, and nothing else. Do not change note.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "copy.txt",
+    "content": "alpha\n"
+  },
+  "fixtures": [
+    "note.txt"
+  ]
+}

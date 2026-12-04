@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "python -c \"import urllib.request; base=open('fixture_url.txt').read().strip(); open('health.txt','w').write(urllib.request.urlopen(base + '/health').read().decode())\""
+    }
+  },
+  {
+    "answer": "Saved the health body."
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "id": "write-hello",
+  "prompt": "Create hello.txt whose exact contents are the characters hello from conductor followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "hello.txt",
+    "content": "hello from conductor\n"
+  },
+  "fixtures": []
+}

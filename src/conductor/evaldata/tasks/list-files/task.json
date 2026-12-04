@@ -1,0 +1,24 @@
+{
+  "id": "list-files",
+  "prompt": "Write the names of the files in this directory, one per line, to listing.txt. Include a.txt and b.txt.",
+  "max_steps": 6,
+  "checker": {
+    "type": "all",
+    "checks": [
+      {
+        "type": "file_contains",
+        "path": "listing.txt",
+        "text": "a.txt"
+      },
+      {
+        "type": "file_contains",
+        "path": "listing.txt",
+        "text": "b.txt"
+      }
+    ]
+  },
+  "fixtures": [
+    "a.txt",
+    "b.txt"
+  ]
+}

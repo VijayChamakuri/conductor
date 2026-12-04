@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "printf '%s\\n' pong > out.txt"
+    }
+  },
+  {
+    "answer": "Wrote out.txt."
+  }
+]

@@ -10,10 +10,11 @@ a failed run or a usage error. The distinction is so a shell script can tell
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from uuid import UUID
 
 import psycopg
@@ -21,16 +22,24 @@ import typer
 
 from conductor import __version__
 from conductor.config import ConfigError, Settings, load_dotenv
+from conductor.eval.report import load_result, render_markdown, render_trace
+from conductor.eval.runner import run_eval
+from conductor.eval.tasks import Task, load_tasks
 from conductor.events import Event, EventType
 from conductor.fold import RunState, fold
 from conductor.loop import continue_run, start_run
+from conductor.models.base import ModelProvider
 from conductor.models.router import build_provider
+from conductor.sandbox.factory import build_executor
 from conductor.store import RunNotFound, Store
-from conductor.tools.executor import LocalExecutor
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 db_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Apply SQL migrations.")
+eval_app = typer.Typer(
+    add_completion=False, no_args_is_help=True, help="Run the task set and report it."
+)
 app.add_typer(db_app, name="db")
+app.add_typer(eval_app, name="eval")
 
 
 def main() -> None:
@@ -63,6 +72,10 @@ def run(
     max_dollars: Annotated[float | None, typer.Option("--max-dollars")] = None,
     max_tokens: Annotated[int | None, typer.Option("--max-tokens")] = None,
     max_wall_seconds: Annotated[float | None, typer.Option("--max-wall-seconds")] = None,
+    sandbox: Annotated[
+        str | None,
+        typer.Option("--sandbox", help="local (default) or docker."),
+    ] = None,
 ) -> None:
     """Start a new run and drive it until it stops."""
 
@@ -73,6 +86,7 @@ def run(
         max_dollars=max_dollars,
         max_tokens=max_tokens,
         max_wall_seconds=max_wall_seconds,
+        sandbox=sandbox,
     )
     store = _open_store(settings)
     try:
@@ -83,7 +97,7 @@ def run(
         state = start_run(
             store=store,
             provider=built,
-            executor=LocalExecutor(),
+            executor=build_executor(settings),
             task=task,
             settings=settings,
         )
@@ -115,10 +129,11 @@ def resume(
     state = fold(store.load_events(parsed))
     if state.status == "idle":
         raise _fail(f"run {parsed} has no RunStarted event")
+    resumed = _with_saved_run(settings, header)
     resumed = replace(
-        settings,
-        provider=state.provider or settings.provider,
-        model=state.model or settings.model,
+        resumed,
+        provider=state.provider or resumed.provider,
+        model=state.model or resumed.model,
     )
     try:
         built = build_provider(resumed, provider=resumed.provider, model=resumed.model)
@@ -129,7 +144,7 @@ def resume(
             parsed,
             store=store,
             provider=built,
-            executor=LocalExecutor(),
+            executor=build_executor(resumed),
         )
     except RunNotFound as exc:
         raise _fail(str(exc)) from exc
@@ -172,6 +187,157 @@ def db_migrate() -> None:
     """Apply pending migrations. Same as `db init`."""
 
     _migrate()
+
+
+@eval_app.command("run")
+def eval_run(
+    tasks: Annotated[
+        str | None,
+        typer.Option("--tasks", help="Comma-separated task ids. Default: every task."),
+    ] = None,
+    k: Annotated[int, typer.Option("--k", help="Attempts per task.")] = 1,
+    provider: Annotated[str | None, typer.Option("--provider")] = None,
+    model: Annotated[str | None, typer.Option("--model")] = None,
+    sandbox: Annotated[str | None, typer.Option("--sandbox", help="local or docker.")] = None,
+    concurrency: Annotated[int, typer.Option("--concurrency")] = 1,
+    max_eval_dollars: Annotated[
+        float | None,
+        typer.Option("--max-eval-dollars", help="Stop the eval when estimated spend reaches this."),
+    ] = None,
+    results_dir: Annotated[
+        str,
+        typer.Option("--results-dir", help="Where the JSON and markdown are written."),
+    ] = "results",
+    no_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-cache",
+            help="Call the model even when this request is already cached.",
+        ),
+    ] = False,
+) -> None:
+    """Run the eval set. Checkers decide pass or fail. No model grades a model."""
+
+    settings = _settings(provider=provider, model=model, sandbox=sandbox)
+    if max_eval_dollars is not None:
+        settings = replace(settings, eval_max_dollars=Decimal(str(max_eval_dollars)))
+    if no_cache:
+        settings = replace(settings, cache_enabled=False)
+    selected = [part.strip() for part in tasks.split(",") if part.strip()] if tasks else None
+    try:
+        loaded = load_tasks(selected)
+    except (FileNotFoundError, KeyError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    store = _open_store(settings)
+
+    def factory(task: Task, attempt: int, salted: Settings) -> ModelProvider:
+        del task, attempt
+        return build_provider(salted)
+
+    try:
+        payload = run_eval(
+            tasks=loaded,
+            settings=settings,
+            store=store,
+            provider_factory=factory,
+            k=k,
+            concurrency=concurrency,
+            eval_max_dollars=settings.eval_max_dollars,
+            results_dir=Path(results_dir),
+        )
+    except (psycopg.OperationalError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    summary = payload["summary"]
+    typer.echo(
+        f"solved {summary['solved']}/{summary['tasks']}  "
+        f"billed ${summary.get('total_billed_cost_usd', summary['total_cost_usd'])}  "
+        f"model ${summary['total_cost_usd']}  "
+        f"cached {summary.get('cached_attempts', 0)}  "
+        f"pass@1 {summary['pass_at_1_mean']}"
+    )
+    typer.echo(f"json: {payload['json_path']}")
+    typer.echo(f"markdown: {payload['markdown_path']}")
+    if payload.get("stopped_reason"):
+        raise typer.Exit(code=2)
+
+
+@eval_app.command("report")
+def eval_report(
+    path: Annotated[str, typer.Argument(help="Path to an eval JSON file.")],
+) -> None:
+    """Print the markdown table for one eval JSON file."""
+
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise _fail(f"no eval result at {path}")
+    try:
+        typer.echo(render_markdown(load_result(file_path)))
+    except (OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+        raise _fail(str(exc)) from exc
+
+
+@eval_app.command("show")
+def eval_show(
+    path: Annotated[str, typer.Argument(help="Path to an eval JSON file.")],
+    task: Annotated[
+        str | None,
+        typer.Option("--task", help="Only this task id. Default: every task in the file."),
+    ] = None,
+) -> None:
+    """Print run ids, checker reasons, and tool observations for an eval file.
+
+    Observations saved in the file are printed in full. When the file is from
+    an older run, the command reads the same run ids from Postgres and prints
+    those observations instead.
+    """
+
+    file_path = Path(path)
+    if not file_path.is_file():
+        raise _fail(f"no eval result at {path}")
+    try:
+        result = load_result(file_path)
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    _attach_logged_observations(result)
+    typer.echo(render_trace(result, task))
+
+
+def _attach_logged_observations(result: dict[str, Any]) -> None:
+    needed = False
+    for task in result.get("tasks") or []:
+        for attempt in task.get("attempts") or []:
+            if attempt.get("run_id") and not attempt.get("observations"):
+                needed = True
+    if not needed:
+        return
+    try:
+        store = _open_store(_settings())
+    except (psycopg.OperationalError, ConfigError, OSError):
+        return
+    for task in result.get("tasks") or []:
+        for attempt in task.get("attempts") or []:
+            if attempt.get("observations") or not attempt.get("run_id"):
+                continue
+            try:
+                events = store.load_events(UUID(str(attempt["run_id"])))
+            except (psycopg.OperationalError, ValueError):
+                continue
+            rows = []
+            for event in events:
+                if event.type is not EventType.OBSERVATION:
+                    continue
+                payload = event.payload
+                arguments = payload.get("arguments")
+                rows.append(
+                    {
+                        "name": payload.get("name"),
+                        "arguments": arguments if isinstance(arguments, dict) else {},
+                        "output": str(payload.get("output") or ""),
+                        "is_error": bool(payload.get("is_error")),
+                    }
+                )
+            if rows:
+                attempt["observations"] = rows
 
 
 def format_timeline(state: RunState, events: list[Event]) -> str:
@@ -257,6 +423,7 @@ def _settings(
     max_dollars: float | None = None,
     max_tokens: int | None = None,
     max_wall_seconds: float | None = None,
+    sandbox: str | None = None,
 ) -> Settings:
     try:
         settings = Settings.from_env()
@@ -274,7 +441,25 @@ def _settings(
         settings = replace(settings, max_tokens=max_tokens)
     if max_wall_seconds is not None:
         settings = replace(settings, max_wall_seconds=max_wall_seconds)
+    if sandbox is not None:
+        settings = replace(settings, sandbox=sandbox.strip().lower())
     return settings
+
+
+def _with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:
+    """Resume with the sandbox and cache salt the run started with."""
+
+    config = header.get("config")
+    if isinstance(config, str):
+        config = json.loads(config)
+    if not isinstance(config, dict):
+        return settings
+    return replace(
+        settings,
+        sandbox=str(config.get("sandbox") or settings.sandbox),
+        sandbox_allow=str(config.get("sandbox_allow") or ""),
+        cache_salt=str(config.get("cache_salt") or ""),
+    )
 
 
 def _open_store(settings: Settings) -> Store:

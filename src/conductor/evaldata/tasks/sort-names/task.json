@@ -1,0 +1,13 @@
+{
+  "id": "sort-names",
+  "prompt": "Sort the lines of names.txt into sorted.txt in alphabetical order. One name per line, with a newline after every name including the last, and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "sorted.txt",
+    "content": "ada\ngrace\nlinus\n"
+  },
+  "fixtures": [
+    "names.txt"
+  ]
+}

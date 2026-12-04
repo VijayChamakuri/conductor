@@ -1,0 +1,13 @@
+{
+  "id": "append-line",
+  "prompt": "log.txt already contains a start line. Append the characters next as the next line. The file's exact contents must be start, a newline, next, a newline, and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "log.txt",
+    "content": "start\nnext\n"
+  },
+  "fixtures": [
+    "log.txt"
+  ]
+}

@@ -74,6 +74,7 @@ class RunState:
     thinking: str = "disabled"
     effort: str = "low"
     cache_enabled: bool = True
+    cache_salt: str = ""
     messages: tuple[Message, ...] = ()
     pending_tools: tuple[PendingTool, ...] = ()
     completed_tools: tuple[CompletedTool, ...] = ()
@@ -171,6 +172,7 @@ def _apply_started(state: RunState, payload: dict[str, Any]) -> RunState:
         thinking=str(payload.get("thinking") or "disabled"),
         effort=str(payload.get("effort") or "low"),
         cache_enabled=bool(payload.get("cache_enabled", True)),
+        cache_salt=str(payload.get("cache_salt") or ""),
         messages=(Message(role="user", content=task),),
     )
 

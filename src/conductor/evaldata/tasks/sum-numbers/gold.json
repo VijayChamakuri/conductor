@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "python -c \"print(sum(int(line) for line in open('numbers.txt')))\" > sum.txt"
+    }
+  },
+  {
+    "answer": "The sum is 6."
+  }
+]

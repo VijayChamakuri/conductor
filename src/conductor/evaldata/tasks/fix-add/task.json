@@ -1,0 +1,13 @@
+{
+  "id": "fix-add",
+  "prompt": "add.py is wrong: add(2, 3) must be 5. Fix it so test_add.py passes. Do not change the test.",
+  "max_steps": 8,
+  "checker": {
+    "type": "python_unittest",
+    "tests": "test_add.py"
+  },
+  "fixtures": [
+    "add.py",
+    "test_add.py"
+  ]
+}

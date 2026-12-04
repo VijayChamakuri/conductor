@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "shell",
+    "arguments": {
+      "command": "python -c \"print(6 * 7)\" > product.txt"
+    }
+  },
+  {
+    "answer": "The product is 42."
+  }
+]

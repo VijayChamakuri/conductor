@@ -251,12 +251,9 @@ def chaos(
 
     settings = _settings()
     try:
-        lines = run_chaos(n=n, seed=seed, cover=cover, database_url=settings.database_url)
+        run_chaos(n=n, seed=seed, cover=cover, database_url=settings.database_url)
     except (ChaosError, psycopg.OperationalError, OSError) as exc:
         raise _fail(str(exc)) from exc
-    for line in lines:
-        typer.echo(line)
-    typer.echo(f"chaos: ok {len(lines)}")
 
 
 @app.command()

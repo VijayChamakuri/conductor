@@ -5,7 +5,7 @@ import pytest
 
 from conductor.db import migration_sources, split_sql
 from conductor.events import EventType
-from conductor.loop import prepare_run, start_run
+from conductor.loop import continue_run, prepare_run, start_run
 from conductor.models.fake import FakeProvider
 from conductor.store import Store
 from conductor.tools.executor import LocalExecutor
@@ -44,6 +44,34 @@ def test_sql_splitter_keeps_the_function_body_intact() -> None:
     assert function.endswith(";")
     assert any(item.startswith("CREATE TRIGGER events_append_only_row") for item in statements)
     assert any("CREATE EXTENSION IF NOT EXISTS vector" in item for item in statements)
+
+
+def test_load_and_resume_survive_a_terminated_backend(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    """Docker's port proxy can drop a live TCP session without Postgres logging it.
+
+    Terminating the backend is that failure. The next read must open a new
+    connection and the run must still resume.
+    """
+
+    run_id = prepare_run(store=store, task="Create hello.txt", settings=settings)
+    store.load_events(run_id)
+    with store._connection() as conn:
+        row = conn.execute("SELECT pg_backend_pid() AS pid").fetchone()
+    assert row is not None
+    pid = int(row["pid"])
+    with psycopg.connect(store.database_url, autocommit=True) as killer:
+        killer.execute("SELECT pg_terminate_backend(%s)", (pid,))
+    events = store.load_events(run_id)
+    assert [event.type for event in events] == [EventType.RUN_STARTED]
+    state = continue_run(
+        run_id,
+        store=store,
+        provider=FakeProvider(script=_script()),
+        executor=LocalExecutor(),
+    )
+    assert state.status == "completed"
+    assert store.get_run(run_id) is not None
+    assert store.get_run(run_id)["status"] == "completed"  # type: ignore[index]
 
 
 def test_completed_run_status_projection_matches_the_fold(store: Store, settings) -> None:  # type: ignore[no-untyped-def]

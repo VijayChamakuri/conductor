@@ -75,7 +75,10 @@ def run_chaos(*, n: int, seed: int, cover: bool, database_url: str) -> list[str]
         problems = verify_log(events)
         if problems:
             raise ChaosError(f"replay {run_id} after {point}: " + "; ".join(problems))
-        lines.append(f"{run_id} {point} ok")
+        line = f"{index + 1}/{n} {run_id} {point} ok"
+        print(line, flush=True)
+        lines.append(line)
+    print(f"chaos: ok {n}", flush=True)
     return lines
 
 
@@ -131,14 +134,22 @@ def _env(*, point: str = "", sentinel: str = "") -> dict[str, str]:
     return env
 
 
+_RESUME_TIMEOUT_SECONDS = 60
+
+
 def _run(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        [sys.executable, "-m", "conductor", *args],
-        env=_env(),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        return subprocess.run(
+            [sys.executable, "-m", "conductor", *args],
+            env=_env(),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=_RESUME_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as exc:
+        command = " ".join(args)
+        raise ChaosError(f"{command} timed out after {_RESUME_TIMEOUT_SECONDS}s") from exc
 
 
 def _spawn(args: list[str], *, point: str, sentinel: str) -> subprocess.Popen[bytes]:

@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo on branch `m2-architecture` (milestone 2).
+Checked against the repo on branch `m3-router` (milestone 3).
 
 ### Done
 
@@ -99,9 +99,22 @@ Checked against the repo on branch `m2-architecture` (milestone 2).
 - Property tests: fold and replay on recorded runs (`tests/test_fold_recorded.py`), the job state machine with fast-check (`api/test/machine.property.test.ts`). `conductor replay-suite --n N` and `conductor chaos --mode worker`.
 - `docker compose --profile api up -d --wait` starts the API. `docker compose up -d` alone still starts only Postgres.
 
+**Milestone 3, router and MCP server mode.** [ADR 0012](docs/adr/0012-model-router.md).
+
+- Adapters in `src/conductor/models/`: `anthropic.py`, `openai_compat.py` (dialects `openai` and `compat`), `gemini.py` (native `generateContent`), and the fake. `--model PROVIDER:MODEL`; `openai_compat` takes `--base-url` or `CONDUCTOR_OPENAI_COMPAT_BASE_URL`. Keys only from env. Tool calls normalized to `schemas/tools/`.
+- Structured output (`--response-schema FILE`): each provider's native mechanism, then `jsonschema` validation with one repair (`models/structured.py`); a second failure is `RunFailed` with `error_type: structured_output`.
+- Retries (`models/retry.py`): backoff with full jitter on 429, 5xx, timeouts, and connection errors; `Retry-After` honored; `--retries` (default 3). `ModelResponded.attempts` and `repaired` are recorded (`schemas/events/model_responded.json`).
+- A worst-case budget check before every uncached call (`budget.py`): a call that could cross the dollar or token cap is refused with `BudgetExceeded`. Only Anthropic models have prices; others need `--price-in` and `--price-out` or the run refuses to start.
+- Cache key covers provider, model, request, and, when set, the response schema and base URL. `--fallback` is a chain across providers.
+- `conductor mcp serve` (`src/conductor/mcp/server.py`, `tools.py`): `start_run`, `get_run`, `list_runs`, `cancel_run`, `resume_run` over stdio, through the API, with schemas in `schemas/mcp/`. `docs/mcp-server.md`.
+- Tests: adapter contracts against fixtures in `tests/fixtures/providers/` (`tests/test_router.py`), retries with a fake clock, repair, budget refusal, cache collisions, fallback across providers, `openai_compat` end to end against `python -m conductor.models.stub_server`, and the MCP server against a stub API (`tests/test_mcp_server.py`) and the real API (`tests/test_api_e2e.py`). Optional `live` tests skip without keys.
+- Carry-over from M2: the orchestrator closes a run whose last lease expired (`RunFailed`, `error_type: lease_exhausted`, same transaction); the worker fails a job at once for a missing or unstarted run.
+
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
+- Provider request shapes are pinned by hand-written fixtures. No live call has been made in this repo's tests or CI; the `live` tests are opt-in and cost money.
+- No price rows for OpenAI or Gemini models: every such run needs `--price-in` and `--price-out`.
 - The API has no authentication. It binds to localhost.
 - No gVisor/Firecracker, warm pool, or Playwright tool.
 - No Grafana, Tempo, or Prometheus. No run diffs in the viewer.
@@ -119,7 +132,7 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 
 ### CI today
 
-`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox image build, pytest, the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds and typechecks `viewer/`. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox image build, pytest (the `live` tests skip there: no keys), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds and typechecks `viewer/`. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
 
 ### Verify on the Mac
 
@@ -130,7 +143,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy
 docker build -t conductor-sandbox:local docker
-uv run pytest
+uv run pytest -m "not live"
 uv run conductor eval run --provider fake --model fake-model --sandbox docker --k 1 --concurrency 1 --results-dir results
 uv run conductor eval compare evals/baseline.json EVAL_JSON
 CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh
@@ -163,6 +176,8 @@ npm run typecheck
 ```
 
 On macOS, `tests/test_docker.py::test_disk_fill_is_contained` fails because `mkfs.ext4` is Linux-only. CI runs it on Ubuntu. Every other test should pass locally.
+
+`uv run pytest` without `-m "not live"` also runs the `live` tests for any provider whose key is in your shell or `.env`. Each makes one real call (a fraction of a cent). That is a paid step: run it only on purpose.
 
 ## 5. Milestones
 

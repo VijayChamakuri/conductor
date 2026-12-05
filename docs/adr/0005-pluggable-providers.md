@@ -63,3 +63,7 @@ model, so rotating a key does not require editing the log, and changing
 ## Amendment (2026-12-05)
 
 `CONDUCTOR_FALLBACK` (or `--fallback`) names one backup provider. It is called only when the primary raises `ProviderError` before a response exists. `ModelRequested` records the provider that was asked. `ModelResponded` records the provider that answered, and `fallback_from` when that was the backup. There is no chain longer than one, and a cache hit is not a fallback.
+
+## Amendment (2026-12-05)
+
+[ADR 0012](0012-model-router.md) replaces the single fallback with a chain of `PROVIDER[:MODEL]` entries, moves `gemini` to a native adapter, adds `openai` and `openai_compat` as their own adapters, and adds retries, structured output, and the pre-call budget check. `groq` and `ollama` are still presets of the OpenAI-compatible adapter.

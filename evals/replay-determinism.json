@@ -1,0 +1,208 @@
+{
+  "schema": "conductor.replay_determinism/v1",
+  "created_at": "2026-12-05T07:59:14.181267+00:00",
+  "n": 20,
+  "identical": 20,
+  "runs": [
+    {
+      "run_id": "b3dd46af-61c8-435d-97fd-7e2eae18e3ea",
+      "events": 8,
+      "state_hash": "2104a2f06ce2233536abce3b9906c42496a79ee203d952bf302c47ec6422a7cd",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "append-line",
+      "status": "completed"
+    },
+    {
+      "run_id": "e9f04c96-ec37-45dd-b53e-e1a798708335",
+      "events": 12,
+      "state_hash": "146b9360c29fb30e867bdefe057e45dfd516dc43bee4fdd190ab1ffdf32918d3",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "copy-note",
+      "status": "completed"
+    },
+    {
+      "run_id": "0b371ea4-a28e-4597-a4c5-97d7d05276f8",
+      "events": 8,
+      "state_hash": "7ba58c3c3a3ed85dd81b4fadb7d4c741a6331dabffa37e499cc1a7d8df5cc6c7",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "count-lines",
+      "status": "completed"
+    },
+    {
+      "run_id": "50ad7fda-74aa-42b7-b8ab-68018e75b2bf",
+      "events": 8,
+      "state_hash": "acaead188a35f5e95a1738404a835facca690ed07c1d334e326ccd9a4446f776",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "fix-add",
+      "status": "completed"
+    },
+    {
+      "run_id": "8d1fd770-480e-4350-8c81-501731683b7d",
+      "events": 8,
+      "state_hash": "c7bdbb385eadeeb66fc573cc44eb5db0cfa1f1c3fd7ba95f66588b908cf4d9fc",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "fix-reverse",
+      "status": "completed"
+    },
+    {
+      "run_id": "bbbbb9d0-8e66-4929-9b88-9f777ce6ad83",
+      "events": 8,
+      "state_hash": "0b0925ab4afa657e0a408d7849d262320c38e36de6b07000076a965b0fde4c1a",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "fix-slice",
+      "status": "completed"
+    },
+    {
+      "run_id": "6d404c8d-a45a-4031-80ad-19a3336ff947",
+      "events": 8,
+      "state_hash": "5438943024a7f7f70a2d4bb6700075bc7c61b412fe9182c1a4289b4461ed25ec",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "json-name",
+      "status": "completed"
+    },
+    {
+      "run_id": "a4c723f4-5ff2-4b00-85bb-fe1173d273c1",
+      "events": 8,
+      "state_hash": "c38f2399d2249960c73a2edccd05471c192849ac0f49afd7ce76aa8378e8b2f4",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "list-files",
+      "status": "completed"
+    },
+    {
+      "run_id": "0b902cd2-bbac-4bcf-85ba-6d64f8235345",
+      "events": 8,
+      "state_hash": "f0b5a0a0d821c5f2683539aa40e6d7cc8c7c73ba2918b3f046c87441aedba241",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "make-json",
+      "status": "completed"
+    },
+    {
+      "run_id": "3b7bdc7d-36c0-45a1-9507-49bca5db7b54",
+      "events": 8,
+      "state_hash": "7627cd88d792509382c3eb7901ef3c343c67e91b7133a38cc6cadd82911d4443",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "multiply-shell",
+      "status": "completed"
+    },
+    {
+      "run_id": "1bd22b23-52e5-49c9-befb-858406739ed0",
+      "events": 8,
+      "state_hash": "635c5a37f015c09f40b0f91b337000135e5f55d61d74963dffb7d3390f161db5",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "nested-path",
+      "status": "completed"
+    },
+    {
+      "run_id": "241f438d-60a2-46f7-a729-32d2e28849b5",
+      "events": 8,
+      "state_hash": "3db2353ce6814963d94b9fc904eb7a04b3b930987366cecae3bd58befe994d31",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "patch-typo",
+      "status": "completed"
+    },
+    {
+      "run_id": "6bde6136-6de5-4ca8-8591-cc338a234030",
+      "events": 8,
+      "state_hash": "ba33254d3a62775205fa3e97981f31f641f578995a8ea4eba6699e3d8064b83a",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "shell-printf",
+      "status": "completed"
+    },
+    {
+      "run_id": "b637603e-f758-44a5-8044-194a36af26a2",
+      "events": 8,
+      "state_hash": "8e2c87a5e90d3dd8f5d694870f0ebf3c19ae348a01c6b556b9afba331687999e",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "sort-names",
+      "status": "completed"
+    },
+    {
+      "run_id": "a1349e70-4042-44df-965b-0e71fd1ddbb6",
+      "events": 8,
+      "state_hash": "b75b765451c38429e45931bf4d95547f9fa53e12f13a430a0ad5641f7955ca8a",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "strip-comment",
+      "status": "completed"
+    },
+    {
+      "run_id": "cdb8a549-36dd-4512-8afa-db99dcf592f7",
+      "events": 8,
+      "state_hash": "9bfb7131cb8513ca0cfd4b6594a9baf6e649f3719808d22b80794ca49d9bb8e4",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "sum-numbers",
+      "status": "completed"
+    },
+    {
+      "run_id": "beb48f0c-e7e1-40b5-b8de-c895978c3f56",
+      "events": 12,
+      "state_hash": "af06d2301353a05372c519258ddc510bdb6b77d9ba7f83e76efe29397707c697",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "two-files",
+      "status": "completed"
+    },
+    {
+      "run_id": "d766d026-a5f3-4b25-91bf-4d231498c87e",
+      "events": 8,
+      "state_hash": "c52e7ab5f4a93b52cd0a0eeb4902489472708db6a2c996200375c3949345eb82",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "word-count",
+      "status": "completed"
+    },
+    {
+      "run_id": "4889d1d2-7685-40d5-8f75-f88e41bd6f0d",
+      "events": 8,
+      "state_hash": "8c6258641e477cd7152ec79fcb54a2fd5f8ca26c69bb870d0ab6805de3e98805",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "write-hello",
+      "status": "completed"
+    },
+    {
+      "run_id": "e299f0b7-b4db-4f10-95d5-e3c7c740847c",
+      "events": 8,
+      "state_hash": "5141f2f059d99abe50a4657676ce70112a00141606af6c7e4d9b7dc570e2c4af",
+      "identical": true,
+      "split_mismatches": [],
+      "problems": [],
+      "task_id": "append-line",
+      "status": "completed"
+    }
+  ]
+}

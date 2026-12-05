@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "runs.config",
+  "description": "The non-secret settings snapshot on a run row (conductor.config.Settings.public_dict). A resume reads sandbox, cache_salt, fallback, and mcp_command back from it. API keys are never part of it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "provider",
+    "model",
+    "max_dollars",
+    "max_tokens",
+    "max_wall_seconds",
+    "max_steps",
+    "max_output_tokens",
+    "temperature",
+    "cache_enabled",
+    "thinking",
+    "effort",
+    "sandbox",
+    "sandbox_allow",
+    "cache_salt",
+    "fallback",
+    "mcp_command"
+  ],
+  "properties": {
+    "provider": { "enum": ["anthropic", "openai", "groq", "ollama", "gemini", "fake"] },
+    "model": { "type": "string", "minLength": 1 },
+    "max_dollars": { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" },
+    "max_tokens": { "type": "integer", "minimum": 1 },
+    "max_wall_seconds": { "type": "number", "minimum": 0 },
+    "max_steps": { "type": "integer", "minimum": 0 },
+    "max_output_tokens": { "type": "integer", "minimum": 1 },
+    "temperature": { "type": "number", "minimum": 0 },
+    "cache_enabled": { "type": "boolean" },
+    "thinking": { "enum": ["disabled", "adaptive"] },
+    "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+    "sandbox": { "enum": ["local", "docker"] },
+    "sandbox_allow": { "type": "string" },
+    "cache_salt": { "type": "string" },
+    "fallback": { "type": "string" },
+    "mcp_command": { "type": "string" }
+  }
+}

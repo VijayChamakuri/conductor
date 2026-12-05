@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- TypeScript API and orchestrator in `api/` (Node 22, Fastify, pg, zod). `POST /runs` writes the run, `RunStarted`, and a queued job in one transaction. `GET /runs`, `GET /runs/:id`, `POST /runs/:id/cancel`, `POST /runs/:id/resume`, `GET /healthz`. The orchestrator requeues expired leases or fails them at `max_attempts`, through a pure state machine tested with fast-check. ADR 0011 supersedes ADR 0002.
+- `run_jobs` queue (migration 003) and `conductor worker --id WORKER_ID --concurrency N`: SKIP LOCKED claims, lease heartbeats, guarded outcomes, SIGTERM drains and releases.
+- `conductor run`, `resume`, `show`, and the new `cancel` go through the API (`CONDUCTOR_API_URL`). `--direct` keeps the in-process path. `--wait` bounds how long `run` and `resume` follow a run; exit 4 means still running.
+- `schemas/`: JSON Schema contracts for tool arguments, `RunStarted`, the run config, and every API request and response, validated from both languages.
+- `conductor replay-suite --n N` and `conductor chaos --mode worker`. `docker compose --profile api` builds and starts the API.
+
+### Changed
+
+- The store refuses an append to a run that already has a terminal event (`RunClosed`). The loop treats it as "someone closed this run" and returns the folded state.
+- Migrations take a transaction advisory lock, shared with the API's runner.
+- The demo, `docs/otel.md`, and process-mode chaos use `--direct`.
+
 - SWE-bench Lite: 10 pinned instance ids, `conductor swebench estimate` (Haiku dollar ceiling, no model call), and `conductor swebench run --fixture` for FAIL_TO_PASS / PASS_TO_PASS on a local repo. Upstream amd64 images are not pulled in CI.
 - Suites `tau` and `triage`, off by default so the 20-task baseline gate is unchanged. Tau checks a JSON database. Triage checks a label, a file list, and a one-line repro.
 - `conductor eval compare --significance` reports a paired bootstrap 95% CI and fails only when that interval shows a real drop. The default compare is unchanged. `--rerun-failures` repeats a failed attempt.

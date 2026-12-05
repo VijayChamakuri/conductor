@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "task": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100000
+    },
+    "provider": {
+      "default": "fake",
+      "type": "string",
+      "enum": [
+        "anthropic",
+        "openai",
+        "groq",
+        "ollama",
+        "gemini",
+        "fake"
+      ]
+    },
+    "model": {
+      "default": "fake-model",
+      "type": "string",
+      "minLength": 1
+    },
+    "budget": {
+      "default": {},
+      "type": "object",
+      "properties": {
+        "max_dollars": {
+          "default": "0.05",
+          "type": "string",
+          "pattern": "^\\d+(\\.\\d+)?$"
+        },
+        "max_tokens": {
+          "default": 50000,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "max_wall_seconds": {
+          "default": 120,
+          "type": "number",
+          "minimum": 0
+        },
+        "max_steps": {
+          "default": 8,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
+    },
+    "temperature": {
+      "default": 0,
+      "type": "number",
+      "minimum": 0
+    },
+    "max_output_tokens": {
+      "default": 1024,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "thinking": {
+      "default": "disabled",
+      "type": "string",
+      "enum": [
+        "disabled",
+        "adaptive"
+      ]
+    },
+    "effort": {
+      "default": "low",
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "cache_enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "cache_salt": {
+      "default": "",
+      "type": "string"
+    },
+    "sandbox": {
+      "default": "local",
+      "type": "string",
+      "enum": [
+        "local",
+        "docker"
+      ]
+    },
+    "sandbox_allow": {
+      "default": "",
+      "type": "string"
+    },
+    "fallback": {
+      "default": "",
+      "type": "string"
+    },
+    "mcp_command": {
+      "default": "",
+      "type": "string"
+    },
+    "workspace_root": {
+      "default": "workspaces",
+      "type": "string",
+      "minLength": 1
+    },
+    "max_attempts": {
+      "default": 3,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    }
+  },
+  "required": [
+    "task"
+  ],
+  "additionalProperties": false,
+  "title": "CreateRunRequest"
+}

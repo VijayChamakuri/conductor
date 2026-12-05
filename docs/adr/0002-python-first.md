@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by 0011
 
 ## Context
 
@@ -39,3 +39,7 @@ payload is missing a field.
 ## Amendment (2026-12-05)
 
 `viewer/` is a read-only Next.js list and timeline over this Postgres log. The orchestrator is still the Python package. There is no TypeScript API and no second copy of the events. `conductor show` remains the terminal view of the same rows.
+
+## Superseded (2026-12-05)
+
+[ADR 0011](0011-typescript-api-python-workers.md) moves the API and the run state machine to TypeScript in `api/`. Python keeps the agent loop, the tools, and the eval runner, and runs them as workers that claim jobs from Postgres.

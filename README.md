@@ -6,13 +6,17 @@ The 2-minute demo, recorded at 1:51:
 
 https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55
 
-Day 1 is the Python runtime. `conductor show` prints the event log. A read-only list and timeline of the same log is in `viewer/`.
+A TypeScript API in `api/` accepts runs and owns their job state. Python workers claim jobs from a Postgres queue and drive the agent loop. `conductor show` prints the event log. A read-only list and timeline of the same log is in `viewer/`.
 
 ## Architecture
 
 ```mermaid
 flowchart TD
-  CLI["CLI: run / resume / show"] --> Loop[Agent loop]
+  CLI["CLI: run / resume / show / cancel"] --> API["API + orchestrator (TypeScript, api/)"]
+  API --> DB
+  API --> Jobs[(Postgres run_jobs queue)]
+  Worker["conductor worker (Python)"] -->|claim: FOR UPDATE SKIP LOCKED| Jobs
+  Worker --> Loop[Agent loop]
   Loop --> Fold[Fold the event log]
   Fold --> DB[(Postgres events)]
   Loop --> Budget[Budget check]
@@ -32,6 +36,8 @@ flowchart TD
 
 A run is the `events` table. The loop does not keep the conversation in memory. Each iteration folds the log into a `RunState`, then does one thing: execute the next pending tool, stop because a budget cap is already exceeded, ask the model, or record the model's final answer. `conductor resume` is the same function in a new process.
 
+`POST /runs` writes the run, its `RunStarted` event, and a queued `run_jobs` row in one transaction. A worker claims the row, holds a lease it renews while it works, and drives the loop. If the worker dies, the lease runs out, the API's orchestrator requeues the job, and another worker folds the log and continues. A job whose leases keep expiring fails after `max_attempts` (default 3). See [ADR 0011](docs/adr/0011-typescript-api-python-workers.md).
+
 Model responses are stored in full, including provider blocks such as Anthropic thinking signatures, so a later replay mode can answer from the log. The response cache is separate and shared across runs: the same normalized request does not call the provider again.
 
 Tools implement one executor interface. The default is local: shell, file, and HTTP run on the machine, inside a per-run workspace directory, with a timeout on the shell and with API keys stripped from the shell environment. `--sandbox docker` runs the same tools in a container. The event types do not change.
@@ -48,6 +54,7 @@ The choices and the reasons are in `docs/adr/`:
 8. [MCP client](docs/adr/0008-mcp-client.md)
 9. [OpenTelemetry](docs/adr/0009-opentelemetry.md)
 10. [Eval suites and jobs](docs/adr/0010-eval-suites-and-jobs.md)
+11. [TypeScript API, Python workers, Postgres as the queue](docs/adr/0011-typescript-api-python-workers.md) (supersedes 2)
 
 ## What a run guarantees
 
@@ -55,6 +62,8 @@ The choices and the reasons are in `docs/adr/`:
 - A model response that was received is not paid for again. The cache row is written before the event, so a crash in between is still a cache hit.
 - The tool that was running at the moment of the crash can run once more. Its result was not committed, and a shell command cannot be rolled back. Completed steps are not part of that window.
 - Two `conductor resume` processes for the same run take a Postgres advisory lock. The process that dies drops the lock with its connection.
+- Two workers never claim the same job. A worker that lost its lease (requeued, or canceled) cannot record an outcome for it.
+- A canceled run takes no more events. The worker inside a step finds the run closed at its next append and stops.
 
 ## Budget defaults
 
@@ -73,7 +82,7 @@ Crossing a cap appends `BudgetExceeded` and stops. The process exits `2`. A fini
 
 ## Setup in VS Code
 
-You need Python 3.12, [uv](https://docs.astral.sh/uv/), and Docker (Docker Desktop on macOS and Windows, Docker Engine on Linux). The editor steps are the same on each platform. Open this folder in VS Code, install the recommended extensions when prompted (Python, Ruff, Mypy), and use the interpreter at `.venv/bin/python` after `uv sync` (on Windows, `.venv\Scripts\python.exe`).
+You need Python 3.12, [uv](https://docs.astral.sh/uv/), Node 22 for `api/` and `viewer/` (only when you build them outside Docker), and Docker (Docker Desktop on macOS and Windows, Docker Engine on Linux). The editor steps are the same on each platform. Open this folder in VS Code, install the recommended extensions when prompted (Python, Ruff, Mypy), and use the interpreter at `.venv/bin/python` after `uv sync` (on Windows, `.venv\Scripts\python.exe`).
 
 ### 1. Install uv
 
@@ -120,20 +129,34 @@ uv run conductor db init
 
 This starts Postgres 16 with pgvector, publishes `localhost:5432`, and applies `src/conductor/migrations/001_init.sql`. The database password in `.env.example` is for this local container only.
 
-### 5. Run a task and read the log
+### 5. Start the API and a worker
+
+```bash
+docker compose --profile api up -d --wait
+uv run conductor worker --id w1 --concurrency 2
+```
+
+The API listens on `127.0.0.1:8787` and has no authentication, so the compose file publishes it on localhost only. The worker runs in the foreground. Ctrl-C finishes the current step, hands the job back, and exits.
+
+### 6. Run a task and read the log
+
+In a second terminal:
 
 ```bash
 uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor"
-uv run conductor show <run_id printed above>
+uv run conductor show RUN_ID
 ```
 
-`show` prints the status, the estimated cost, and every event in order. If a run is still `running` (the process was killed, the laptop slept), continue it:
+`run` submits the task, waits for a worker to finish it, and prints the log. `RUN_ID` is the `run_id:` line it printed. `show` prints the status, the estimated cost, every event in order, and the job. If a run is still `running` (its job ran out of attempts, or nothing was working the queue), queue it again:
 
 ```bash
-uv run conductor resume <run_id>
+uv run conductor resume RUN_ID
+uv run conductor cancel RUN_ID
 ```
 
-The workspace for that run is `workspaces/<run_id>/`. Those directories are gitignored.
+`cancel` appends `RunFailed` and cancels the job. The workspace for a run is `workspaces/RUN_ID/` under the directory you ran `conductor run` from. Those directories are gitignored.
+
+Without the API, `--direct` drives the run in the CLI process, as before: `uv run conductor run "Create hello.txt" --provider fake --direct`.
 
 ## Run without spending the Anthropic balance
 
@@ -171,19 +194,26 @@ CONDUCTOR_MODEL=the-gemini-model-id
 uv run conductor run "Create hello.txt" --provider fake
 ```
 
+The worker reads API keys from its own environment. They are not sent to the API and are not stored on the run.
+
 Groq, Gemini, and Ollama are priced at `$0` in `pricing.py` because those are the free paths. Add a price row before using a paid tier of either, or the dollar cap will not see the spend.
 
 ## CLI
 
 ```text
-conductor run "<task>" [--provider NAME] [--model ID]
-                       [--max-steps N] [--max-dollars N]
-                       [--max-tokens N] [--max-wall-seconds N]
-conductor show <run_id>
-conductor resume <run_id>
+conductor run TASK [--provider NAME] [--model ID]
+                   [--max-steps N] [--max-dollars N]
+                   [--max-tokens N] [--max-wall-seconds N]
+                   [--wait SECONDS] [--direct]
+conductor show RUN_ID [--direct]
+conductor resume RUN_ID [--wait SECONDS] [--direct]
+conductor cancel RUN_ID
+conductor worker --id WORKER_ID [--concurrency N] [--lease-seconds S]
 conductor db init
 conductor db migrate
 ```
+
+`run`, `resume`, `show`, and `cancel` call the API at `CONDUCTOR_API_URL` (default `http://127.0.0.1:8787`). `run` and `resume` wait up to `--wait` seconds (default 600; 0 returns right away) and exit 4 if the run is still going. `--direct` skips the API and drives the loop in this process against Postgres; tests, the eval runner, chaos, and the demo use it. `--crash-after` needs `--direct`.
 
 `db init` and `db migrate` both apply pending SQL files. They are safe to run more than once.
 
@@ -196,10 +226,11 @@ conductor eval baseline EVAL_JSON --output evals/baseline.json
 conductor run TASK --crash-after model|model-responded|tool|observation
 conductor run TASK --fallback PROVIDER --mcp MCP_COMMAND
 conductor replay RUN_ID
-conductor chaos --n N --seed SEED --cover
+conductor replay-suite --n N
+conductor chaos --n N --seed SEED --cover [--mode process|worker]
 ```
 
-`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. Traces are off unless `OTEL_TRACES_EXPORTER` is set. A collector that is down logs one warning and does not slow the run. See [docs/otel.md](docs/otel.md).
+`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `replay-suite` records N fake-provider runs and requires the live state, a fresh fold, a left fold, and a fold split at every point to hash the same. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--mode worker` instead SIGKILLs a worker through the API and checks that a second worker finishes the run after the lease expires. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. Traces are off unless `OTEL_TRACES_EXPORTER` is set. A collector that is down logs one warning and does not slow the run. See [docs/otel.md](docs/otel.md).
 
 Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
 
@@ -214,6 +245,19 @@ uv run ruff format --check .
 uv run mypy
 uv run pytest
 ```
+
+The API:
+
+```bash
+cd api
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+`npm test` needs the same Postgres. Stop any running worker before `uv run pytest`: the queue tests claim jobs and a live worker would take them. `tests/test_api_e2e.py` runs only when an API answers at `CONDUCTOR_API_URL`. `uv run python -m conductor.contracts` and `cd api && npm run schemas` rewrite the generated files in `schemas/`.
 
 `.githooks/pre-push` runs the same `uv run ruff check .` (and `ruff format --check`) as CI, so a test import that Ruff would reject on GitHub is rejected before the push.
 
@@ -230,12 +274,28 @@ What the tests cover:
 - A second run of the same task does not call the provider.
 - Tool JSON Schemas, path escape, shell timeout, shell environment scrubbing, and HTTP GET/POST.
 - Anthropic and OpenAI-compatible request and response shapes, including redaction of an API key in an error body.
+- Hypothesis on recorded runs: folding any prefix and then the rest equals folding the whole log, and a left fold of any prefix equals the split fold.
+- The queue: concurrent claimers never share a job, an expired lease is requeued, `max_attempts` ends in `failed`, and only the lease owner can renew or finish.
+- The worker: a dead worker's job is finished by another with one observation per tool call, SIGTERM releases at a step boundary, and a cancel mid-tool leaves the job canceled.
+- Contracts: tool schemas, `RunStarted`, the run config, and every API request and response against the files in `schemas/`, from both languages.
+- In `api/`: fast-check on the job state machine (only legal edges, terminal states stay terminal, attempts never exceed the max), the routes against Postgres, and the orchestrator's sweep.
 
 ## Layout
 
 ```text
+api/src/
+  app.ts            HTTP routes
+  machine.ts        Job state machine, no I/O
+  orchestrator.ts   Lease sweep
+  runs.ts           Runs, events, and jobs in Postgres
+  migrate.ts        Applies src/conductor/migrations
+schemas/            JSON Schema contracts shared by Python and TypeScript
 src/conductor/
   cli.py            Typer commands
+  api_client.py     HTTP client for the API
+  worker.py         `conductor worker`
+  runqueue.py       Claim, heartbeat, finish
+  session.py        Drive an existing run (worker and resume --direct)
   loop.py           Fold, act, append
   fold.py           Pure event fold
   store.py          Append-only log, run lock, cache
@@ -289,7 +349,7 @@ One measured Anthropic run is recorded in [BENCHMARKS.md](BENCHMARKS.md). Commit
 
 ## Status and roadmap
 
-The orchestrator stays Python. [ADR 0002](docs/adr/0002-python-first.md) is unchanged on that point. TypeScript is the UI over the same log, not a second runtime.
+The API and the run state machine are TypeScript; agent steps run in Python workers. [ADR 0011](docs/adr/0011-typescript-api-python-workers.md) supersedes [ADR 0002](docs/adr/0002-python-first.md).
 
 Done:
 
@@ -306,11 +366,15 @@ Done:
 - Eval suites beyond the original 20: `tau` (tool tasks checked by JSON database state) and `triage` (label, relevant file, minimal repro). They are not in the default gate. See [ADR 0010](docs/adr/0010-eval-suites-and-jobs.md).
 - A SWE-bench Lite harness for 10 pinned instances, a local fixture grader, and `conductor swebench estimate` (a dollar ceiling, not a measured score). Upstream images are linux/amd64.
 - A `search` tool: BM25 plus a local hash embedding in pgvector. recall@5 on the labeled set is in [BENCHMARKS.md](BENCHMARKS.md).
-- `eval_jobs` rows a future orchestrator can insert. A Python claim uses `FOR UPDATE SKIP LOCKED`. No TypeScript orchestrator yet.
+- `eval_jobs` rows a Python claim takes with `FOR UPDATE SKIP LOCKED`. Not yet moved onto the run queue (ADR 0011).
+- A TypeScript API and orchestrator in `api/`: runs, cancel, resume, and a lease sweep over a `run_jobs` queue in Postgres. `conductor worker` claims jobs with `FOR UPDATE SKIP LOCKED`. The CLI goes through the API; `--direct` keeps the in-process path.
+- A replay-determinism suite and a worker-kill chaos mode in CI.
 
 Next:
 
-- A TypeScript API and orchestrator that inserts `eval_jobs`. Python workers already know how to claim a row. The viewer is not that API.
+- The router milestone: structured output, retries, budgets, cache, and MCP server mode.
+- Eval attempts as `kind = 'eval'` jobs on the run queue, replacing `eval_jobs`.
+- Authentication on the API before anything is exposed beyond localhost.
 - A paid SWE-bench Lite run, only after the estimate is approved. Not measured.
 - A Grafana dashboard. Jaeger is the local trace UI. Grafana is not wired up.
 - Hosting Conductor itself as an MCP server.

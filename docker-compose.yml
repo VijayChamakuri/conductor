@@ -1,6 +1,6 @@
-# Local Postgres for the event log and the model-response cache.
-# pgvector is installed so a later milestone can store embeddings without
-# swapping the database. Day 1 does not write vectors yet.
+# Local Postgres for the event log, the run queue, and the model-response cache.
+# `docker compose up -d` starts Postgres only. The API is opt-in:
+#   docker compose --profile api up -d --wait
 
 services:
   postgres:
@@ -27,6 +27,29 @@ services:
     ports:
       - "16686:16686"
       - "4318:4318"
+
+  # Optional. `docker compose --profile api up -d --wait` only.
+  # TypeScript API + orchestrator on http://127.0.0.1:8787 (ADR 0011).
+  # Bound to localhost: the API has no authentication.
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    profiles: ["api"]
+    environment:
+      DATABASE_URL: postgresql://conductor:conductor@postgres:5432/conductor
+      HOST: 0.0.0.0
+      PORT: "8787"
+    ports:
+      - "127.0.0.1:8787:8787"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
 volumes:
   conductor_pg:

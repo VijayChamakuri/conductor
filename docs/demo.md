@@ -15,7 +15,7 @@ uv sync --all-groups
 uv run conductor db init
 ```
 
-Fake is the default. You do not need `ANTHROPIC_API_KEY` for that path. Resume is in this demo because `conductor resume` already continues from the last committed event on `main`.
+Fake is the default. You do not need `ANTHROPIC_API_KEY` for that path. Resume is in this demo because `conductor resume` already continues from the last committed event on `main`. The demo drives the loop in its own process with `--direct`, so it does not need the API or a worker (ADR 0011).
 
 `RUN_ID` below is the id the previous command printed. The automated script reads it for you.
 
@@ -28,7 +28,7 @@ Say: "Conductor stores an agent run as events in Postgres. This demo uses the fa
 Type:
 
 ```zsh
-uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor" --provider fake --model fake-model --sandbox docker
+uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor" --provider fake --model fake-model --sandbox docker --direct
 ```
 
 Say: "The tool ran in a container, not on this machine. The process prints the event log: the run started, the model asked for a file write, the observation came back, the run completed."
@@ -38,7 +38,7 @@ Say: "The tool ran in a container, not on this machine. The process prints the e
 Type:
 
 ```zsh
-uv run conductor show RUN_ID
+uv run conductor show RUN_ID --direct
 ```
 
 Say: "That log is the run. The process can die. The row does not."
@@ -48,7 +48,7 @@ Say: "That log is the run. The process can die. The row does not."
 Type:
 
 ```zsh
-uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor" --provider fake --model fake-model --sandbox docker --crash-after observation
+uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor" --provider fake --model fake-model --sandbox docker --crash-after observation --direct
 ```
 
 Say: "This flag stops on purpose after the file write is committed. The process exits 3. The run is still `running`. `hello.txt` is already on disk. Nothing has been rolled back."
@@ -58,8 +58,8 @@ Say: "This flag stops on purpose after the file write is committed. The process 
 Type:
 
 ```zsh
-uv run conductor resume RUN_ID
-uv run conductor show RUN_ID
+uv run conductor resume RUN_ID --direct
+uv run conductor show RUN_ID --direct
 ```
 
 Say: "Resume is a new process. It folds the log and continues. There is still one file write. It does not do that work again. The only new step is the final answer."
@@ -71,7 +71,7 @@ A crash before the observation is different: that one tool can run again, becaus
 Type:
 
 ```zsh
-uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor" --provider fake --model fake-model --sandbox docker --max-steps 1
+uv run conductor run "Create a file named hello.txt whose contents are exactly: hello from conductor" --provider fake --model fake-model --sandbox docker --max-steps 1 --direct
 ```
 
 Say: "Four caps are on by default: dollars, tokens, wall time, and steps. The step cap here is 1. The tool from that call still runs. The next model call does not. The process exits 2, and the log ends in `BudgetExceeded`. The dollar cap is the same mechanism. The default is 5 cents a run. Fake is priced at zero, so the step cap is the one you can see."

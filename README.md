@@ -268,7 +268,7 @@ conductor replay-suite --n N
 conductor chaos --n N --seed SEED --cover [--mode process|worker]
 ```
 
-`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `replay-suite` records N fake-provider runs and requires the live state, a fresh fold, a left fold, and a fold split at every point to hash the same. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--mode worker` instead SIGKILLs a worker through the API and checks that a second worker finishes the run after the lease expires. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. `mcp serve` is the other direction: Conductor as an MCP server for Claude Desktop or Cursor ([docs/mcp-server.md](docs/mcp-server.md)). Traces are off unless `OTEL_TRACES_EXPORTER` is set. A collector that is down logs one warning and does not slow the run. See [docs/otel.md](docs/otel.md).
+`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `replay-suite` records N fake-provider runs and requires the live state, a fresh fold, a left fold, and a fold split at every point to hash the same. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--mode worker` instead SIGKILLs a worker through the API and checks that a second worker finishes the run after the lease expires. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. `mcp serve` is the other direction: Conductor as an MCP server for Claude Desktop or Cursor ([docs/mcp-server.md](docs/mcp-server.md)). Set `OTEL_EXPORTER_OTLP_ENDPOINT` to enable traces and metrics. See [docs/otel.md](docs/otel.md).
 
 Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
 
@@ -391,6 +391,21 @@ The eval stops when estimated spend reaches `CONDUCTOR_EVAL_MAX_DOLLARS` (defaul
 
 Every pull request and every push to `main` runs those 20 tasks in the Docker sandbox and fails if a previously passing task regresses. The comparison is `conductor eval compare`. How to update [evals/baseline.json](evals/baseline.json) on purpose is in [evals/README.md](evals/README.md). A separate workflow runs the Anthropic eval only when someone starts it by hand, and only if the `ANTHROPIC_API_KEY` repository secret exists, under the same `$2` cap.
 
+## Observability
+
+![Conductor Grafana dashboard showing fake-provider demo data](docs/img/grafana-dashboard.png)
+
+*Fake-provider demo data.*
+
+~~~zsh
+docker compose --profile observe up -d --wait
+open http://127.0.0.1:3001/d/conductor/conductor-observability
+scripts/grafana-screenshot.sh
+~~~
+
+See the [local setup](docs/otel.md) for live runs and trace navigation. Compare
+two event logs in the viewer or with `uv run conductor diff RUN_A RUN_B`.
+
 ## Benchmarks
 
 One measured Anthropic run is recorded in [BENCHMARKS.md](BENCHMARKS.md). Commit `5561a89`, model `claude-haiku-5-5`, Docker sandbox, k=1, `--no-cache`: **20/20 solved**, mean pass@1 **1.000**, billed **$0.01015880**, **81164** model tokens. k=1 is a single attempt on small deterministic tasks. The score is this harness scoring itself, not an external benchmark. A k=3 run is planned and has no numbers yet.
@@ -410,7 +425,7 @@ Done:
 - Crash boundaries `model`, `model-responded`, `tool`, and `observation`, and `scripts/chaos.sh` which SIGKILLs a fake run at one of them and resumes. See [ADR 0003](docs/adr/0003-idempotency-keys.md).
 - An MCP client for one stdio server. Tools share the executor, the budgets, and the event log. See [ADR 0008](docs/adr/0008-mcp-client.md). Conductor is not an MCP server.
 - One fallback provider, recorded on `ModelResponded` as `fallback_from`. See [ADR 0005](docs/adr/0005-pluggable-providers.md).
-- OpenTelemetry spans for the run, each model call, and each tool call, off unless `OTEL_TRACES_EXPORTER` is set. See [ADR 0009](docs/adr/0009-opentelemetry.md) and [docs/otel.md](docs/otel.md).
+- Optional distributed tracing and metrics with Tempo, Prometheus, and a provisioned Grafana dashboard. Run diffs in the viewer and CLI. See [ADR 0014](docs/adr/0014-observability.md).
 - Eval suites beyond the original 20: `tau` (tool tasks checked by JSON database state) and `triage` (label, relevant file, minimal repro). They are not in the default gate. See [ADR 0010](docs/adr/0010-eval-suites-and-jobs.md).
 - A SWE-bench Lite harness for 10 pinned instances, a local fixture grader, and `conductor swebench estimate` (a dollar ceiling, not a measured score). Upstream images are linux/amd64.
 - A `search` tool: BM25 plus a local hash embedding in pgvector. recall@5 on the labeled set is in [BENCHMARKS.md](BENCHMARKS.md).
@@ -423,11 +438,9 @@ Done:
 
 Next:
 
-- The observability milestone: OTel to Grafana, Tempo, and Prometheus, and run diffs in the viewer.
 - Eval attempts as `kind = 'eval'` jobs on the run queue, replacing `eval_jobs`.
 - Authentication on the API before anything is exposed beyond localhost.
 - A paid SWE-bench Lite run, only after the estimate is approved. Not measured.
-- A Grafana dashboard. Jaeger is the local trace UI. Grafana is not wired up.
 
 Later:
 

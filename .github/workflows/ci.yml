@@ -72,6 +72,22 @@ jobs:
       - name: Typecheck viewer
         working-directory: viewer
         run: npm run typecheck
+      - name: Test viewer run diffs
+        working-directory: viewer
+        run: npm test
+
+  observe-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate OpenTelemetry Collector
+        run: docker compose --profile observe run --rm --no-deps otel-collector validate --config=/etc/otelcol-contrib/conductor.yml
+      - name: Validate Prometheus
+        run: docker compose --profile observe run --rm --no-deps --entrypoint /bin/promtool prometheus check config /etc/prometheus/prometheus.yml
+      - name: Validate Tempo
+        run: docker compose --profile observe run --rm --no-deps tempo -config.file=/etc/tempo.yml -config.verify=true
+      - name: Check provisioned dashboard metrics
+        run: python3 ops/observe/check-dashboard.py
 
   api:
     runs-on: ubuntu-latest

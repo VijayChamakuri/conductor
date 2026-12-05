@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo on branch `m4-sandbox` (milestone 4).
+Checked against the repo on branch `m5-observability` (milestone 5).
 
 ### Done
 
@@ -76,7 +76,7 @@ Checked against the repo on branch `m4-sandbox` (milestone 4).
 - Chaos test: `conductor chaos` and `scripts/chaos.sh`, which SIGKILL fake-provider runs at commit boundaries and resume them.
 - MCP client for one stdio server (`--mcp`, `src/conductor/mcp/`).
 - Router fallback (`--fallback`), recorded as `fallback_from` on `ModelResponded`.
-- OpenTelemetry spans, off unless `OTEL_TRACES_EXPORTER` is set (`src/conductor/otel.py`, `docs/otel.md`). Local UI is Jaeger via `docker compose --profile otel`. Grafana is not wired up.
+- Optional OpenTelemetry tracing. Milestone 5 extends it to distributed traces and metrics.
 - Postgres connection reuse, with retry of a dead connection and of a dropped first handshake.
 
 **Milestone 1, evals (PR #7).**
@@ -120,6 +120,12 @@ Checked against the repo on branch `m4-sandbox` (milestone 4).
 - Tests: `tests/test_sandbox_security.py` (parametrized over available runtimes), `tests/test_browser_tool.py`. Benches: `conductor bench warm-start`, `conductor bench load`.
 - Carry-over from M3: CI pytest runs `-m "not live"`; the test env clears the openai_compat variables; MCP `start_run` needs both prices or neither; `POST /runs` returns 400 for an unpriced model.
 
+**Milestone 5, observability.** [ADR 0014](docs/adr/0014-observability.md), `docs/otel.md`.
+
+- The Compose `observe` profile runs the OpenTelemetry Collector, Tempo, Prometheus, and Grafana. API and workers export on opt-in via `OTEL_EXPORTER_OTLP_ENDPOINT`. Workers resume the submit trace using the context persisted on the job.
+- Grafana provisions a run and step dashboard, Tempo search, and exemplar links. `scripts/grafana-screenshot.sh` captures the dashboard and trace from an isolated fake-provider demo.
+- The read-only viewer compares run logs at `/diff?a=RUN_A&b=RUN_B`. `conductor diff RUN_A RUN_B` compares the same steps and totals from the CLI.
+
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
@@ -128,7 +134,6 @@ Checked against the repo on branch `m4-sandbox` (milestone 4).
 - The API has no authentication. It binds to localhost.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- No Grafana, Tempo, or Prometheus. No run diffs in the viewer.
 - No real SWE-bench score, no trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
@@ -145,7 +150,7 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 
 ### CI today
 
-`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds and typechecks `viewer/`. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds, typechecks, and runs Vitest in `viewer/`. The `observe-config` job validates Collector, Prometheus, and Tempo config and checks the provisioned dashboard metric references. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
 
 ### Verify on the Mac
 
@@ -203,8 +208,8 @@ In order. One PR each. Each needs Vijay's merge.
 1. **Evals**: done (PR #7).
 2. **Architecture switch**: done (PR #9). Superseding ADR; TypeScript API + orchestrator; Postgres `SKIP LOCKED` queue with Python workers; CLI through the API; property and contract tests; replay-determinism suite in CI.
 3. **Router**: done (PR #10). OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
-4. **Sandbox**: done (this PR, `m4-sandbox`). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
-5. **Observability**: OTel to Grafana + Tempo + Prometheus, a Grafana screenshot, viewer run diffs.
+4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
+5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
 6. **COSTS MONEY**: real SWE-bench Lite pass@1 with 95% CI over 3+ seeds.
 7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.
 8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.

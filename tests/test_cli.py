@@ -139,3 +139,33 @@ def _run_id(output: str) -> str:
         if line.startswith("run_id: "):
             return line.split("run_id: ", 1)[1].strip()
     raise AssertionError(output)
+
+
+def test_diff_compares_recorded_turns(store: Store) -> None:
+    from dataclasses import replace
+
+    from conductor.config import Settings
+    from conductor.loop import start_run
+    from conductor.models.fake import FakeProvider, ScriptStep
+    from conductor.tools.executor import LocalExecutor
+
+    settings = replace(Settings.from_env(), cache_enabled=False)
+    runs = [
+        start_run(
+            store=store,
+            provider=FakeProvider(script=(ScriptStep(answer=answer),)),
+            executor=LocalExecutor(),
+            task="Answer the question",
+            settings=settings,
+        ).run_id
+        for answer in ("First", "Second")
+    ]
+    assert all(runs)
+    a, b = map(str, runs)
+    result = runner.invoke(app, ["diff", a, b])
+    assert result.exit_code == 0, result.output
+    assert "First divergent step: 1" in result.stdout
+    assert "Totals delta (B - A): 0 steps, 0 tokens, 0.00000000 USD" in result.stdout
+    assert '"content": "First"' in result.stdout
+    assert '"content": "Second"' in result.stdout
+    assert "No divergent step." in runner.invoke(app, ["diff", a, a]).stdout

@@ -385,6 +385,27 @@ def replay(
     typer.echo("replay: ok")
 
 
+@app.command()
+def diff(
+    run_a: Annotated[str, typer.Argument(help="First run UUID.")],
+    run_b: Annotated[str, typer.Argument(help="Second run UUID.")],
+) -> None:
+    """Compare model turns, tool results, and total usage in two recorded runs."""
+
+    from conductor.diff import render_diff
+
+    ids = (_parse_run_id(run_a), _parse_run_id(run_b))
+    store = Store(_settings().database_url)
+    try:
+        a, b = (store.load_events(run_id) for run_id in ids)
+    except psycopg.OperationalError as exc:
+        raise _fail("could not read runs from Postgres") from exc
+    for run_id, events in zip(ids, (a, b), strict=True):
+        if not events:
+            raise _fail(f"no events for run {run_id}")
+    typer.echo(render_diff(a, b))
+
+
 @app.command("replay-suite")
 def replay_suite(
     n: Annotated[int, typer.Option("--n", help="How many fake-provider runs to record.")] = 20,

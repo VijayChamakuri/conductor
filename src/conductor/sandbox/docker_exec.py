@@ -17,15 +17,18 @@ ToolResult.
 from __future__ import annotations
 
 import json
+import selectors
 import subprocess
 import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 from conductor.messages import ToolSpec
+from conductor.otel import observe_metric, span, tracing_enabled
 from conductor.sandbox.browser import BROWSER_IMAGE, BROWSER_SPEC
 from conductor.sandbox.egress import EgressGateway
 from conductor.sandbox.images import ensure_sandbox_image
@@ -193,10 +196,17 @@ class DockerExecutor:
                     guest=str(guest),
                     env=env,
                 )
-        result = _run_in(container, command, payload, timeout)
-        if warm is not None:
-            # One call per container. Removal is off the call path.
-            destroy([container], wait=False)
+        startup = (
+            {"runtime": policy.runtime, "warm": "true" if warm is not None else "false"}
+            if tracing_enabled()
+            else None
+        )
+        try:
+            result = _run_in(container, command, payload, timeout, startup=startup)
+        finally:
+            if warm is not None:
+                # One call per container. Removal is off the call path.
+                destroy([container], wait=False)
         if self._gateway is not None:
             result = replace(result, egress=tuple(self._gateway.decisions_since()))
         return result
@@ -247,16 +257,38 @@ def _pool_argv(
     return argv
 
 
-def _run_in(container: str, command: list[str], payload: str, timeout: float) -> ToolResult:
-    process = subprocess.Popen(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+def _run_in(
+    container: str,
+    command: list[str],
+    payload: str,
+    timeout: float,
+    *,
+    startup: dict[str, str] | None = None,
+) -> ToolResult:
+    started = monotonic()
     try:
-        stdout, stderr = process.communicate(payload, timeout=timeout)
+        if startup is None:
+            process = _launch(command)
+        else:
+            with span("conductor.sandbox.acquire", **startup) as current:
+                process = _launch([*command, "--ready"])
+                # The guest writes one marker before reading stdin. This measures
+                # startup through guest readiness, before any tool code runs.
+                stream = process.stdout
+                assert stream is not None
+                remaining = max(0, timeout - (monotonic() - started))
+                with selectors.DefaultSelector() as selector:
+                    selector.register(stream, selectors.EVENT_READ)
+                    if not selector.select(remaining):
+                        raise subprocess.TimeoutExpired(command, timeout)
+                if stream.readline() == "conductor-ready\n":
+                    observe_metric("sandbox_start", monotonic() - started, startup)
+                elif current is not None:
+                    from opentelemetry.trace import StatusCode
+
+                    current.set_status(StatusCode.ERROR)
+        remaining = timeout if startup is None else max(0, timeout - (monotonic() - started))
+        stdout, stderr = process.communicate(payload, timeout=remaining)
     except subprocess.TimeoutExpired:
         _kill(container)
         process.kill()
@@ -279,6 +311,16 @@ def _run_in(container: str, command: list[str], payload: str, timeout: float) ->
         return ToolResult(output="sandbox returned a non-object result", is_error=True)
     output = str(parsed.get("output") or "")
     return ToolResult(output=truncate(output), is_error=bool(parsed.get("is_error")))
+
+
+def _launch(command: list[str]) -> subprocess.Popen[str]:
+    return subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
 
 
 def _browser_argument_error(arguments: dict[str, Any]) -> str | None:

@@ -9,13 +9,15 @@ import { loadConfig } from "./config.js";
 import { createPool } from "./db.js";
 import { loadSystemPrompt } from "./defaults.js";
 import { migrate } from "./migrate.js";
+import { initTelemetry } from "./otel.js";
 import { startOrchestrator } from "./orchestrator.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
   const pool = createPool(config.databaseUrl);
   const applied = await migrate(pool);
-  const app = buildApp({ pool, systemPrompt: loadSystemPrompt(), logger: true });
+  const telemetry = initTelemetry(pool);
+  const app = buildApp({ pool, systemPrompt: loadSystemPrompt(), logger: true, telemetry });
   if (applied.length > 0) {
     app.log.info(`applied migrations ${applied.join(", ")}`);
   }
@@ -26,7 +28,7 @@ async function main(): Promise<void> {
     error: (message) => {
       app.log.error(message);
     },
-  });
+  }, telemetry);
   let closing = false;
   const shutdown = async (signal: string): Promise<void> => {
     if (closing) {
@@ -36,6 +38,7 @@ async function main(): Promise<void> {
     app.log.info(`${signal}: shutting down`);
     await app.close();
     await orchestrator.stop();
+    await telemetry?.shutdown();
     await pool.end();
   };
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
@@ -43,7 +46,7 @@ async function main(): Promise<void> {
   await app.listen({ host: config.host, port: config.port });
 }
 
-main().catch((err: unknown) => {
-  console.error(err instanceof Error ? err.message : err);
+main().catch(() => {
+  console.error("Conductor API failed to start");
   process.exit(1);
 });

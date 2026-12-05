@@ -19,6 +19,7 @@ import json
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -27,6 +28,9 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from uuid import UUID
+
+import psycopg
 
 from conductor.config import Settings
 from conductor.eval.check import check_task
@@ -43,6 +47,11 @@ from conductor.sandbox.fixture import DockerFixture
 from conductor.store import Store
 
 ProviderFactory = Callable[[Task, int, Settings], ModelProvider]
+_READ_ATTEMPTS = 3
+
+
+class EvalDatabaseError(Exception):
+    """Postgres dropped a connection while an eval attempt was in flight."""
 
 
 @dataclass
@@ -206,6 +215,7 @@ def _attempt(
     docker_fixture: DockerFixture | None = None
     prompt = task.prompt
     fixture_url: str | None = None
+    run_id: UUID | None = None
     try:
         if task.fixture_server is not None and salted.sandbox == "docker":
             # Internal network. Tool containers join it and open
@@ -250,7 +260,7 @@ def _attempt(
             if callable(provider_closer):
                 provider_closer()
         wall = (datetime.now(UTC) - started).total_seconds()
-        events = store.load_events(run_id)
+        events = _load_events(store, run_id)
         state = fold(events)
         passed = False
         detail = state.status
@@ -276,11 +286,45 @@ def _attempt(
             observations=_observations(events),
             **usage,
         )
+    except psycopg.OperationalError as exc:
+        raise _database_error(task.id, attempt, run_id, exc) from exc
     finally:
         if server is not None:
             server.stop()
         if docker_fixture is not None:
             docker_fixture.stop()
+
+
+def _load_events(store: Store, run_id: UUID) -> list[Event]:
+    """Read the log, retrying a dropped connection.
+
+    The store already retries a single statement. This is the eval runner's
+    own bound: the read after the attempt, which is idempotent.
+    """
+
+    last: psycopg.OperationalError | None = None
+    for attempt in range(_READ_ATTEMPTS):
+        try:
+            return store.load_events(run_id)
+        except psycopg.OperationalError as exc:
+            last = exc
+            if attempt + 1 == _READ_ATTEMPTS:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+    raise EvalDatabaseError(f"could not read events for {run_id}") from last
+
+
+def _database_error(
+    task_id: str,
+    attempt: int,
+    run_id: UUID | None,
+    exc: BaseException,
+) -> EvalDatabaseError:
+    where = f"run {run_id}" if run_id is not None else "before a run id was recorded"
+    return EvalDatabaseError(
+        f"Postgres closed the connection during eval task {task_id} "
+        f"attempt {attempt} ({where}): {exc}"
+    )
 
 
 def _copy_fixtures(task: Task, workspace: Path) -> None:

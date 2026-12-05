@@ -31,7 +31,7 @@ from conductor.chaos import ChaosError, run_chaos
 from conductor.config import ConfigError, Settings, load_dotenv
 from conductor.eval.compare import compare_files, write_baseline
 from conductor.eval.report import load_result, render_markdown, render_trace
-from conductor.eval.runner import run_eval
+from conductor.eval.runner import EvalDatabaseError, run_eval
 from conductor.eval.scripted import scripted_provider
 from conductor.eval.tasks import Task, load_tasks
 from conductor.events import Event, EventType
@@ -375,8 +375,13 @@ def eval_run(
             results_dir=Path(results_dir),
             rerun_failures=rerun_failures,
         )
-    except (psycopg.OperationalError, ValueError) as exc:
+    except EvalDatabaseError as exc:
         raise _fail(str(exc)) from exc
+    except (psycopg.OperationalError, ValueError) as exc:
+        raise _fail(
+            "eval stopped because Postgres closed the connection. "
+            f"The database was not restarted by Conductor. {exc}"
+        ) from exc
     summary = payload["summary"]
     typer.echo(
         f"solved {summary['solved']}/{summary['tasks']}  "

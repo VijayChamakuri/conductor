@@ -5,6 +5,14 @@ query exhausts Docker Desktop's port proxy long before Postgres itself is
 unhappy. psycopg connections are not shared across threads, so each thread
 owns the one it opened.
 
+Docker Desktop's port proxy can also drop a connection that is already open
+while Postgres stays up. The cached connection then looks idle until the
+next statement. A closed or broken connection is discarded. A statement
+that raises OperationalError discards it too. Reads are retried. An append
+is retried only when an idempotency key makes a duplicate insert a no-op.
+Other writes are not retried: the failed call raises, and the next call
+opens a new connection.
+
 Appends take a row lock on the run, then allocate `max(seq) + 1`. The unique
 constraint is the backstop if two connections race. The session advisory lock
 in `run_lock` is a separate autocommit connection: a killed process drops
@@ -62,6 +70,9 @@ _TERMINAL_STATUS = {
 
 _T = TypeVar("_T")
 _READ_ATTEMPTS = 3
+# OperationalError: the server closed a live socket ("consuming input failed").
+# InterfaceError: we touched a connection that is already closed.
+_TRANSIENT = (psycopg.OperationalError, psycopg.InterfaceError)
 
 
 class Store:
@@ -121,10 +132,13 @@ class Store:
             return []
         # A concurrent append can take the same seq between our read and our
         # insert. The unique constraint fails the transaction; retry against
-        # the newly committed max. The idempotency key is not retried away:
-        # a conflict there means the observation is already durable.
+        # the newly committed max. An idempotency-key conflict is not a race:
+        # the observation is already durable, and the caller treats it as a no-op.
+        # A dropped connection is retried only for that same case. A batch with
+        # no key could have committed before the error came back, and a second
+        # insert would duplicate it.
         last_error: Exception | None = None
-        for _attempt in range(3):
+        for attempt in range(_READ_ATTEMPTS):
             try:
                 return self._append_once(run_id, events)
             except psycopg.errors.UniqueViolation as exc:
@@ -147,6 +161,14 @@ class Store:
                 if constraint != "events_run_seq_uq":
                     raise
                 last_error = exc
+            except _TRANSIENT as exc:
+                self._discard()
+                if not _retryable_append(events):
+                    raise
+                last_error = exc
+                if attempt + 1 == _READ_ATTEMPTS:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
         raise StoreError("could not allocate an event sequence") from last_error
 
     def load_events(self, run_id: UUID) -> list[Event]:
@@ -260,12 +282,12 @@ class Store:
         Docker port-proxy closing an idle socket, not a statement result.
         """
 
-        last: psycopg.OperationalError | None = None
+        last: psycopg.Error | None = None
         for attempt in range(_READ_ATTEMPTS):
             try:
                 with self._connection() as conn:
                     return op(conn)
-            except psycopg.OperationalError as exc:
+            except _TRANSIENT as exc:
                 last = exc
                 self._discard()
                 if attempt + 1 == _READ_ATTEMPTS:
@@ -281,6 +303,12 @@ class Store:
         try:
             yield conn
             conn.commit()
+        except _TRANSIENT:
+            # The socket died under us. Do not hand this connection to the
+            # next statement on the thread.
+            _rollback_quietly(conn)
+            self._discard()
+            raise
         except Exception:
             _rollback_quietly(conn)
             if _dead(conn):
@@ -373,8 +401,25 @@ def _connect_with_retry(
     raise StoreError("could not connect") from last
 
 
+def _retryable_append(events: list[NewEvent]) -> bool:
+    """True when a second insert of this batch cannot duplicate a committed row.
+
+    The observation's idempotency key is unique per run. ToolCalled rides in
+    the same transaction, so a retry that finds the key already stored rolls
+    the whole batch back and surfaces IdempotencyConflict. The loop treats
+    that as "already recorded".
+    """
+
+    return any(item.idempotency_key for item in events)
+
+
 def _dead(conn: psycopg.Connection[dict[str, Any]]) -> bool:
-    if conn.closed:
+    """True when this connection must not be used for another statement."""
+
+    try:
+        if conn.closed or conn.broken:
+            return True
+    except psycopg.OperationalError:
         return True
     try:
         status = conn.info.transaction_status

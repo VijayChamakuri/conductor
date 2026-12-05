@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--fallback` calls one backup provider when the primary raises `ProviderError`, and records `fallback_from` on `ModelResponded`. See ADR 0005.
 - OpenTelemetry spans, off by default. `docker compose --profile otel` starts Jaeger. See ADR 0009 and `docs/otel.md`.
 
+### Fixed
+
+- A cached Postgres connection that dies mid-use (Docker Desktop's port proxy, or `pg_terminate_backend`) is discarded. Reads are retried. An append is retried only when an idempotency key makes a duplicate a no-op. Other writes are not retried. `eval run` names the task and attempt instead of printing only `consuming input failed`.
+- An OTLP collector that is not listening no longer retries on the run thread. One warning per process, then traces are dropped. The event log is unchanged.
+
 ## [0.1.0] - 2026-12-05
 
 First release candidate. The version in `pyproject.toml` and `src/conductor/__init__.py` is `0.1.0`. This changelog does not create a git tag. If the tag is applied on a later day, change the date above to that day.

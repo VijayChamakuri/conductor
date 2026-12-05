@@ -28,7 +28,7 @@ import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
@@ -57,6 +57,7 @@ from conductor.fold import RunState, fold
 from conductor.loop import CrashRequested, LoopHooks, start_run
 from conductor.mcp.stdio import McpError
 from conductor.models.base import ModelProvider
+from conductor.models.quota import Quota
 from conductor.models.router import build_provider, check_runnable, split_model
 from conductor.models.structured import validate_schema
 from conductor.otel import init_tracing
@@ -65,7 +66,7 @@ from conductor.replay_suite import run_replay_suite
 from conductor.retrieval.index import index_paths, search
 from conductor.session import RunNotStarted, close_resource, drive_run, open_executor
 from conductor.store import RunNotFound, Store
-from conductor.swebench.estimate import estimate_subset, format_estimate
+from conductor.swebench.estimate import check_cap, estimate_subset, format_estimate
 from conductor.swebench.harness import (
     apply_gold_fix,
     arm64_host,
@@ -761,11 +762,61 @@ def eval_run(
 
 
 @swe_app.command("estimate")
-def swebench_estimate() -> None:
-    """Print the Haiku dollar ceiling for the pinned subset. No model is called."""
+def swebench_estimate(
+    provider: Annotated[str, typer.Option()] = "anthropic",
+    instances: Annotated[int, typer.Option()] = 20,
+    seeds: Annotated[int, typer.Option()] = 3,
+    rpd: Annotated[int, typer.Option()] = 500,
+    eval_max_dollars: Annotated[str | None, typer.Option()] = None,
+) -> None:
+    """Print the request projection or dollar ceiling without calling a model."""
+    try:
+        plan = estimate_subset(provider, instances=instances, seeds=seeds, quota=Quota(rpd=rpd))
+        if eval_max_dollars is not None:
+            check_cap(plan, Decimal(eval_max_dollars))
+        typer.echo(format_estimate(plan))
+    except (ValueError, InvalidOperation) as exc:
+        raise _fail(str(exc)) from exc
 
-    payload = estimate_subset()
-    typer.echo(format_estimate(payload))
+
+@swe_app.command("generate")
+def swebench_generate(
+    output_dir: Annotated[Path, typer.Option(help="Campaign directory. Reuse it to resume.")],
+    provider: Annotated[str, typer.Option()],
+    instances: Annotated[int, typer.Option()] = 20,
+    seeds: Annotated[int, typer.Option()] = 3,
+    eval_max_dollars: Annotated[str | None, typer.Option()] = None,
+    rpm: Annotated[int, typer.Option()] = 15,
+    tpm: Annotated[int, typer.Option()] = 250_000,
+    rpd: Annotated[int, typer.Option()] = 500,
+    wait: Annotated[bool, typer.Option(help="Keep running across Pacific quota resets.")] = False,
+    smoke: Annotated[bool, typer.Option(help="Allow a single Gemini provider request.")] = False,
+    context: Annotated[
+        list[str] | None, typer.Option(help="Tracked source path for the smoke.")
+    ] = None,
+) -> None:
+    """Generate official SWE-bench predictions locally. Grade them on x86."""
+    from conductor.swebench.generate import Generation, generate
+
+    try:
+        settings = _settings()
+        cap = (
+            Decimal(eval_max_dollars) if eval_max_dollars is not None else settings.eval_max_dollars
+        )
+        configuration = Generation(
+            provider,
+            instances,
+            seeds,
+            cap,
+            Quota(rpm, tpm, rpd),
+            smoke,
+            tuple(context or ()),
+        )
+        finished = generate(settings, configuration, output_dir, wait=wait, say=typer.echo)
+    except (ValueError, InvalidOperation, BlockingIOError) as exc:
+        raise _fail(str(exc)) from exc
+    if not finished:
+        raise typer.Exit(code=4)
 
 
 @swe_app.command("run")

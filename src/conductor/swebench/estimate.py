@@ -5,15 +5,19 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from conductor.models.quota import GEMINI_FLASH_LITE, Quota
+from conductor.models.quota import GEMINI_31_FLASH_LITE, GEMINI_FLASH_LITE, Quota
 from conductor.swebench.subset import SUBSET_SIZE
 
 HAIKU = "claude-haiku-5-5"
-MODELS = {"anthropic": HAIKU, "gemini": GEMINI_FLASH_LITE}
+SUPPORTED_MODELS = {"anthropic": (HAIKU,), "gemini": (GEMINI_31_FLASH_LITE, GEMINI_FLASH_LITE)}
+MODELS = {provider: models[0] for provider, models in SUPPORTED_MODELS.items()}
 TRIAL_SEEDS = (1, 2, 3)
 RUN_CAP = Decimal("0.05")
 HAIKU_EVAL_CAP = Decimal("3.00")
-STEPS = 8
+STEPS = 20
+TOKENS = 150_000
+OUTPUT_TOKENS = 4_096
+WALL_SECONDS = 120
 RETRIES = 3
 DEFAULT_QUOTA = Quota()
 
@@ -21,14 +25,19 @@ DEFAULT_QUOTA = Quota()
 def estimate_subset(
     provider: str = "anthropic",
     *,
+    model: str | None = None,
     instances: int = SUBSET_SIZE,
     seeds: int = len(TRIAL_SEEDS),
     steps: int = STEPS,
     retries: int = RETRIES,
     quota: Quota = DEFAULT_QUOTA,
 ) -> dict[str, Any]:
-    if provider not in MODELS:
+    supported = SUPPORTED_MODELS.get(provider)
+    if not supported:
         raise ValueError("SWE-bench supports the pinned Gemini and Haiku models")
+    model = model or supported[0]
+    if model not in supported:
+        raise ValueError(f"{model} is not available for SWE-bench provider {provider}")
     if not 1 <= instances <= SUBSET_SIZE or not 1 <= seeds <= len(TRIAL_SEEDS):
         raise ValueError(f"choose 1-{SUBSET_SIZE} instances and 1-{len(TRIAL_SEEDS)} seeds")
     if not 1 <= steps <= STEPS or not 1 <= retries <= RETRIES:
@@ -37,10 +46,13 @@ def estimate_subset(
     ceiling = instances * seeds * cap
     return {
         "provider": provider,
-        "model": MODELS[provider],
+        "model": model,
         "instances": instances,
         "seeds": seeds,
         "max_steps": steps,
+        "max_tokens": TOKENS,
+        "max_output_tokens": OUTPUT_TOKENS,
+        "max_wall_seconds": WALL_SECONDS,
         "retry_attempts": retries,
         "requests_per_attempt": steps * retries,
         "projected_requests": steps * retries * instances * seeds,
@@ -64,6 +76,8 @@ def format_estimate(plan: dict[str, Any]) -> str:
     lines = [
         f"SWE-bench Lite estimate · {plan['instances']} instances x {plan['seeds']} seeds",
         f"model {plan['provider']}:{plan['model']}",
+        f"budgets: {plan['max_steps']} steps, {plan['max_tokens']:,} tokens, "
+        f"{plan['max_output_tokens']:,} output tokens/call, {plan['max_wall_seconds']} s",
         f"USD ceiling {plan['usd_ceiling_decimal']:.8f}",
     ]
     if plan["provider"] == "gemini":

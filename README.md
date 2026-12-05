@@ -2,7 +2,11 @@
 
 Conductor runs an LLM agent the way you would run a job: every step is an event in Postgres, a killed process resumes from the last committed step instead of repeating work it already paid for, tool calls sit behind an executor a sandbox can replace, and a response cache plus per-run budget caps keep a small API balance from disappearing into a loop.
 
-Day 1 is the Python runtime. A trace viewer is deliberately not in this tree yet. `conductor show` prints the timeline that viewer will eventually draw.
+The 2-minute demo, recorded at 1:51:
+
+https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55
+
+Day 1 is the Python runtime. `conductor show` prints the event log. A read-only list and timeline of the same log is in `viewer/`.
 
 ## Architecture
 
@@ -20,17 +24,17 @@ flowchart TD
   Router --> Fake[Fake provider]
   Loop --> Exec[Tool executor]
   Exec --> Local[Local executor]
+  Exec --> Docker[Docker sandbox]
   Local --> Shell[shell]
   Local --> Files[file read / write / patch]
   Local --> HTTP[HTTP GET / POST]
-  Exec -. later .-> Docker[Docker sandbox]
 ```
 
 A run is the `events` table. The loop does not keep the conversation in memory. Each iteration folds the log into a `RunState`, then does one thing: execute the next pending tool, stop because a budget cap is already exceeded, ask the model, or record the model's final answer. `conductor resume` is the same function in a new process.
 
 Model responses are stored in full, including provider blocks such as Anthropic thinking signatures, so a later replay mode can answer from the log. The response cache is separate and shared across runs: the same normalized request does not call the provider again.
 
-Tools implement one executor interface. Today that executor is local and **unsandboxed**: shell, file, and HTTP run on the machine, inside a per-run workspace directory, with a timeout on the shell and with API keys stripped from the shell environment. A Docker sandbox is the next step and should not require a new event type.
+Tools implement one executor interface. The default is local: shell, file, and HTTP run on the machine, inside a per-run workspace directory, with a timeout on the shell and with API keys stripped from the shell environment. `--sandbox docker` runs the same tools in a container. The event types do not change.
 
 The choices and the reasons are in `docs/adr/`:
 
@@ -39,6 +43,8 @@ The choices and the reasons are in `docs/adr/`:
 3. [Idempotency keys](docs/adr/0003-idempotency-keys.md)
 4. [Response cache and budget defaults](docs/adr/0004-response-cache-and-budgets.md)
 5. [Pluggable providers](docs/adr/0005-pluggable-providers.md)
+6. [Docker sandbox](docs/adr/0006-docker-sandbox.md)
+7. [Eval methodology](docs/adr/0007-eval-methodology.md)
 
 ## What a run guarantees
 
@@ -178,6 +184,17 @@ conductor db migrate
 
 `db init` and `db migrate` both apply pending SQL files. They are safe to run more than once.
 
+```text
+conductor eval run [--provider NAME] [--model ID] [--sandbox local|docker]
+                   [--tasks IDS] [--k N] [--concurrency N] [--no-cache]
+conductor eval report EVAL_JSON
+conductor eval compare BASELINE CURRENT
+conductor eval baseline EVAL_JSON --output evals/baseline.json
+conductor run TASK --crash-after observation
+```
+
+`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `run --crash-after observation` exits 3 on purpose after a tool result is committed, so `resume` can continue that run.
+
 Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
 
 ## Development
@@ -256,13 +273,40 @@ uv run conductor eval run --provider anthropic --model claude-haiku-5-5 --sandbo
 
 The same command with `--sandbox docker` uses the image built above. Add `--no-cache` when the run is a measurement; without it, a repeated attempt replays the cached model response and bills nothing. `--k 3` is three attempts per task. Each attempt has its own cache key, so attempt 2 is not a free copy of attempt 1. Running the same command again, with the same attempt indexes and without `--no-cache`, is a cache hit. The report then shows that billed cost beside the model cost of the cached calls.
 
-The eval stops when estimated spend reaches `CONDUCTOR_EVAL_MAX_DOLLARS` (default `$2`), which is separate from the per-run cap. Published numbers belong in [BENCHMARKS.md](BENCHMARKS.md), and only after a run you executed. That file is a placeholder until then.
+The eval stops when estimated spend reaches `CONDUCTOR_EVAL_MAX_DOLLARS` (default `$2`), which is separate from the per-run cap. `--provider fake` replays each task's `gold.json` instead of the hello.txt demo script, so the 20 tasks can run with no API key. That pass count is the checker accepting a known script. It is not a model score.
+
+Every pull request and every push to `main` runs those 20 tasks in the Docker sandbox and fails if a previously passing task regresses. The comparison is `conductor eval compare`. How to update [evals/baseline.json](evals/baseline.json) on purpose is in [evals/README.md](evals/README.md). A separate workflow runs the Anthropic eval only when someone starts it by hand, and only if the `ANTHROPIC_API_KEY` repository secret exists, under the same `$2` cap.
 
 ## Benchmarks
 
-No benchmark numbers yet.
+One measured Anthropic run is recorded in [BENCHMARKS.md](BENCHMARKS.md). Commit `5561a89`, model `claude-haiku-5-5`, Docker sandbox, k=1, `--no-cache`: **20/20 solved**, mean pass@1 **1.000**, billed **$0.01015880**, **81164** model tokens. k=1 is a single attempt on small deterministic tasks. The score is this harness scoring itself, not an external benchmark. A k=3 run is planned and has no numbers yet.
 
-This section will stay empty of scores until a fixed task set has been run and the pass rate and cost are computed from those runs. Conductor does not publish estimated, borrowed, or illustrative results. See [BENCHMARKS.md](BENCHMARKS.md).
+## Status and roadmap
+
+The orchestrator stays Python. [ADR 0002](docs/adr/0002-python-first.md) is unchanged on that point. TypeScript is the UI over the same log, not a second runtime.
+
+Done:
+
+- Event-sourced Python loop, resume, response cache, and budget caps.
+- Docker sandbox and the 20-task checker eval.
+- Bootstrap CI: ruff, mypy, pytest, and the fake eval smoke, in `.github/workflows/ci.yml`.
+- Eval regression gate: every pull request runs the 20 tasks with the fake provider in Docker and fails if a passing task regresses.
+- A minimal read-only Next.js trace viewer in `viewer/`: a runs list and one run's events. It queries Postgres. It is not a TypeScript API.
+
+Next:
+
+- A TypeScript API other clients can call. The viewer does not provide one.
+- OpenTelemetry export and a Grafana dashboard.
+- An MCP client and server.
+
+Later:
+
+- SWE-bench Lite and tau-bench tasks.
+- gVisor or Firecracker, and a warm sandbox pool.
+- A GitHub App.
+- A GRPO and LoRA training gym.
+
+k=3 has not been run. Nothing in Next, Later, or the list above is implied by the k=1 Anthropic table.
 
 ## License
 

@@ -3,14 +3,18 @@
 `run` starts a task. `resume` continues a run from the last committed event.
 `show` prints the log. `db init` (and `db migrate`) apply the SQL files.
 
-Exit codes: 0 when the run completed, 2 when a budget cap stopped it, 1 for
-a failed run or a usage error. The distinction is so a shell script can tell
-"the agent finished" from "the cap saved the account".
+Exit codes: 0 when the run completed, 2 when a budget cap stopped it, 3 when
+`--crash-after` stopped the process on purpose (the run is still resumable),
+1 for a failed run or a usage error. `eval compare` uses 1 for a regression
+and 0 when the current result still meets the baseline. The distinction is
+so a shell script can tell "the agent finished" from "the cap saved the
+account" and from "stop here and resume".
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -22,12 +26,14 @@ import typer
 
 from conductor import __version__
 from conductor.config import ConfigError, Settings, load_dotenv
+from conductor.eval.compare import compare_files, write_baseline
 from conductor.eval.report import load_result, render_markdown, render_trace
 from conductor.eval.runner import run_eval
+from conductor.eval.scripted import scripted_provider
 from conductor.eval.tasks import Task, load_tasks
 from conductor.events import Event, EventType
 from conductor.fold import RunState, fold
-from conductor.loop import continue_run, start_run
+from conductor.loop import CrashRequested, LoopHooks, continue_run, start_run
 from conductor.models.base import ModelProvider
 from conductor.models.router import build_provider
 from conductor.sandbox.factory import build_executor
@@ -76,9 +82,21 @@ def run(
         str | None,
         typer.Option("--sandbox", help="local (default) or docker."),
     ] = None,
+    crash_after: Annotated[
+        str | None,
+        typer.Option(
+            "--crash-after",
+            help=(
+                "Stop on purpose once this point is committed, so a later "
+                "`resume` can continue the same run. "
+                "`observation`: the tool result is in the log and is not run again."
+            ),
+        ),
+    ] = None,
 ) -> None:
     """Start a new run and drive it until it stops."""
 
+    hooks = _crash_hooks(crash_after)
     settings = _settings(
         provider=provider,
         model=model,
@@ -94,15 +112,20 @@ def run(
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     try:
-        state = start_run(
-            store=store,
-            provider=built,
-            executor=build_executor(settings),
-            task=task,
-            settings=settings,
-        )
-    except psycopg.OperationalError as exc:
-        raise _fail(f"could not reach Postgres: {exc}") from exc
+        try:
+            state = start_run(
+                store=store,
+                provider=built,
+                executor=build_executor(settings),
+                task=task,
+                settings=settings,
+                hooks=hooks,
+            )
+        except CrashRequested as exc:
+            _emit_crash(store, exc)
+            raise typer.Exit(code=3) from None
+        except psycopg.OperationalError as exc:
+            raise _fail(f"could not reach Postgres: {exc}") from exc
     finally:
         _close(built)
     _emit(store, state)
@@ -231,7 +254,12 @@ def eval_run(
     store = _open_store(settings)
 
     def factory(task: Task, attempt: int, salted: Settings) -> ModelProvider:
-        del task, attempt
+        # The hello.txt demo script cannot solve the other tasks. The gate
+        # needs a deterministic script per task, and gold.json is that script.
+        # Interactive `conductor run --provider fake` does not take this path.
+        del attempt
+        if salted.provider == "fake":
+            return scripted_provider(task)
         return build_provider(salted)
 
     try:
@@ -259,6 +287,66 @@ def eval_run(
     typer.echo(f"markdown: {payload['markdown_path']}")
     if payload.get("stopped_reason"):
         raise typer.Exit(code=2)
+
+
+@eval_app.command("compare")
+def eval_compare(
+    baseline: Annotated[str, typer.Argument(help="Baseline JSON or an earlier eval result.")],
+    current: Annotated[str, typer.Argument(help="Eval result JSON to check against the baseline.")],
+) -> None:
+    """Print a diff and exit 1 if the current result regresses.
+
+    A regression is a previously passing task with fewer successes, a drop in
+    the solved count, or a billed-dollar or model-token total over the
+    baseline ceiling. New passes are printed and do not fail the command.
+    """
+
+    baseline_path = Path(baseline)
+    current_path = Path(current)
+    if not baseline_path.is_file():
+        raise _fail(f"no baseline at {baseline}")
+    if not current_path.is_file():
+        raise _fail(f"no eval result at {current}")
+    try:
+        report = compare_files(baseline_path, current_path)
+    except (OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo(report.render())
+    if not report.ok:
+        raise typer.Exit(code=1)
+
+
+@eval_app.command("baseline")
+def eval_baseline(
+    path: Annotated[str, typer.Argument(help="Eval result JSON to freeze as a baseline.")],
+    output: Annotated[
+        str,
+        typer.Option("--output", help="Where to write the baseline JSON."),
+    ] = "evals/baseline.json",
+) -> None:
+    """Write a stable baseline from one eval result.
+
+    The file keeps per-task successes and the billed-dollar and model-token
+    ceilings. It drops wall time and run ids, which change on every machine.
+    Review the diff before committing it. CI fails when a later run falls
+    below this file.
+    """
+
+    source = Path(path)
+    if not source.is_file():
+        raise _fail(f"no eval result at {path}")
+    destination = Path(output)
+    try:
+        document = write_baseline(source, destination)
+    except (OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
+        raise _fail(str(exc)) from exc
+    solved = document["solved"]
+    ceilings = document["ceilings"]
+    typer.echo(
+        f"wrote {destination}  solved {solved}  "
+        f"billed ceiling ${ceilings['billed_cost_usd']}  "
+        f"model tokens ceiling {ceilings['model_tokens']}"
+    )
 
 
 @eval_app.command("report")
@@ -483,6 +571,29 @@ def _migrate() -> None:
         typer.echo("applied " + ", ".join(applied))
     else:
         typer.echo("database is up to date")
+
+
+def _crash_hooks(crash_after: str | None) -> LoopHooks | None:
+    if crash_after is None:
+        return None
+    point = crash_after.strip().lower()
+    if point != "observation":
+        raise _fail("--crash-after must be 'observation'")
+
+    def _after_observation(events: Sequence[Event]) -> None:
+        if any(event.type is EventType.OBSERVATION for event in events):
+            raise CrashRequested("stopped after an observation was committed")
+
+    return LoopHooks(after_events=_after_observation)
+
+
+def _emit_crash(store: Store, exc: CrashRequested) -> None:
+    typer.echo("crashed on purpose after the observation committed")
+    if exc.run_id is None:
+        typer.echo(str(exc))
+        return
+    events = store.load_events(exc.run_id)
+    typer.echo(format_timeline(fold(events), events))
 
 
 def _parse_run_id(raw: str) -> UUID:

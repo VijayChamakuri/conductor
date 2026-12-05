@@ -1,0 +1,72 @@
+# Free regression gate. Every pull request and every push to main runs the
+# 20-task eval with the fake provider inside the Docker sandbox. That path
+# replays each task's gold.json, so it is deterministic and it does not call
+# a paid model. The job fails when a previously passing task regresses, the
+# solved count drops, or the fake run exceeds the committed cost or token
+# ceiling. The paid Anthropic eval is a separate workflow and is not
+# triggered from here.
+
+name: Eval regression gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  fake-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: conductor
+          POSTGRES_PASSWORD: conductor
+          POSTGRES_DB: conductor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U conductor -d conductor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
+      CONDUCTOR_PROVIDER: fake
+      CONDUCTOR_MODEL: fake-model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --all-groups --frozen
+      - name: Build sandbox image
+        run: docker build -t conductor-sandbox:local docker
+      - name: Run the 20-task fake eval in Docker
+        run: |
+          set -euo pipefail
+          uv run conductor eval run \
+            --provider fake \
+            --model fake-model \
+            --sandbox docker \
+            --k 1 \
+            --concurrency 1 \
+            --results-dir results
+      - name: Compare against the committed baseline
+        run: |
+          set -euo pipefail
+          current=$(find results -name 'eval-*.json' | head -n 1)
+          if [ -z "$current" ]; then
+            echo "eval run did not write a JSON file" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          uv run conductor eval compare evals/baseline.json "$current" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the eval result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fake-eval
+          path: results/eval-*
+          if-no-files-found: ignore

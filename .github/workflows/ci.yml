@@ -43,3 +43,24 @@ jobs:
         run: uv run pytest
       - name: Eval smoke
         run: uv run conductor eval run --provider fake --sandbox local --tasks write-hello --k 1 --concurrency 1
+
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      - name: Install viewer
+        working-directory: viewer
+        run: npm ci
+      - name: Typecheck viewer
+        working-directory: viewer
+        run: npm run typecheck
+      - name: Build viewer
+        working-directory: viewer
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build

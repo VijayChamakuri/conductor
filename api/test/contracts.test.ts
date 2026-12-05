@@ -47,6 +47,8 @@ describe("every schema in schemas/ compiles", () => {
     "run_config.json",
     ...readdirSync(new URL("tools/", SCHEMAS_ROOT)).map((file) => `tools/${file}`),
     ...readdirSync(API_DIR).map((file) => `api/${file}`),
+    ...readdirSync(new URL("mcp/", SCHEMAS_ROOT)).map((file) => `mcp/${file}`),
+    ...readdirSync(new URL("events/", SCHEMAS_ROOT)).map((file) => `events/${file}`),
   ];
   it.each(files)("%s", (file) => {
     expect(() => makeAjv().compile(readSchema(file))).not.toThrow();
@@ -92,6 +94,10 @@ describe("RunStarted written by the API", () => {
       fallback: "groq",
       mcp_command: "python -m conductor.mcp.demo_server",
       workspace_root: "/tmp/workspaces/",
+      base_url: "http://127.0.0.1:8000/v1",
+      retry_attempts: 4,
+      price: { input_per_million: "0.5", output_per_million: "1.5" },
+      response_schema: { type: "object", properties: { ok: { type: "boolean" } } },
     };
     assertValid("api/create_run_request.json", body);
     const start = buildRunStart(CreateRunRequest.parse(body), runId, loadSystemPrompt());

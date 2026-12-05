@@ -17,34 +17,133 @@
     "thinking",
     "effort",
     "cache_enabled",
-    "cache_salt"
+    "cache_salt",
+    "base_url",
+    "price",
+    "response_schema"
   ],
   "properties": {
     "run_id": {
       "type": "string",
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
     },
-    "task": { "type": "string", "minLength": 1 },
-    "provider": { "enum": ["anthropic", "openai", "groq", "ollama", "gemini", "fake"] },
-    "model": { "type": "string", "minLength": 1 },
-    "workspace": { "type": "string", "minLength": 1 },
-    "system": { "type": "string", "minLength": 1 },
+    "task": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provider": {
+      "enum": [
+        "anthropic",
+        "openai",
+        "gemini",
+        "openai_compat",
+        "groq",
+        "ollama",
+        "fake"
+      ]
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "workspace": {
+      "type": "string",
+      "minLength": 1
+    },
+    "system": {
+      "type": "string",
+      "minLength": 1
+    },
     "budget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["max_dollars", "max_tokens", "max_wall_seconds", "max_steps"],
+      "required": [
+        "max_dollars",
+        "max_tokens",
+        "max_wall_seconds",
+        "max_steps"
+      ],
       "properties": {
-        "max_dollars": { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" },
-        "max_tokens": { "type": "integer", "minimum": 1 },
-        "max_wall_seconds": { "type": "number", "minimum": 0 },
-        "max_steps": { "type": "integer", "minimum": 0 }
+        "max_dollars": {
+          "type": "string",
+          "pattern": "^\\d+(\\.\\d+)?$"
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_wall_seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
-    "temperature": { "type": "number", "minimum": 0 },
-    "max_output_tokens": { "type": "integer", "minimum": 1 },
-    "thinking": { "enum": ["disabled", "adaptive"] },
-    "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
-    "cache_enabled": { "type": "boolean" },
-    "cache_salt": { "type": "string" }
+    "temperature": {
+      "type": "number",
+      "minimum": 0
+    },
+    "max_output_tokens": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "thinking": {
+      "enum": [
+        "disabled",
+        "adaptive"
+      ]
+    },
+    "effort": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    "cache_enabled": {
+      "type": "boolean"
+    },
+    "cache_salt": {
+      "type": "string"
+    },
+    "base_url": {
+      "type": "string"
+    },
+    "price": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "input_per_million",
+            "output_per_million"
+          ],
+          "properties": {
+            "input_per_million": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?$"
+            },
+            "output_per_million": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?$"
+            }
+          }
+        }
+      ]
+    },
+    "response_schema": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
   }
 }

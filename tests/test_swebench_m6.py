@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from conductor import runqueue
 from conductor.config import Settings
 from conductor.events import EventType
 from conductor.fold import fold
-from conductor.loop import prepare_run
+from conductor.loop import Clock, prepare_run, start_run
 from conductor.messages import ModelRequest
 from conductor.models.gemini import GeminiProvider
 from conductor.models.quota import (
@@ -216,6 +217,97 @@ def test_minute_limit_still_retries(store: Store) -> None:
             assert provider.complete(request).attempts == 2
         finally:
             provider.close()
+
+
+@pytest.mark.parametrize("wait_kind", ["quota", "retry"])
+def test_waiting_for_a_model_does_not_spend_active_budget(
+    store: Store, settings: Settings, wait_kind: str
+) -> None:
+    class ManualClock(Clock):
+        now = 0.0
+
+        def monotonic(self) -> float:
+            return self.now
+
+        def advance(self, seconds: float) -> None:
+            self.now += seconds
+
+    clock = ManualClock()
+    then = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    limiter = None
+    if wait_kind == "quota":
+        limiter = QuotaLimiter(
+            store,
+            "gemini",
+            GEMINI_31_FLASH_LITE,
+            Quota(rpm=1),
+            clock=lambda: then + timedelta(seconds=clock.now),
+            sleep=clock.advance,
+        )
+        limiter.acquire(1)
+
+    patch = {
+        "functionCall": {
+            "name": "file",
+            "args": {"operation": "write", "path": "hello.txt", "content": "hello"},
+        }
+    }
+    replies = [
+        httpx.Response(200, json={"candidates": [{"content": {"parts": [part]}}]})
+        for part in (patch, {"text": "Done"})
+    ]
+    if wait_kind == "retry":
+        replies.insert(0, httpx.Response(429, headers={"Retry-After": "60"}))
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        clock.advance(0.25)
+        return replies.pop(0)
+
+    class TimedExecutor(LocalExecutor):
+        def execute(self, name: str, arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
+            clock.advance(0.25)
+            return super().execute(name, arguments, ctx)
+
+    settings = replace(
+        settings,
+        provider="gemini",
+        model=GEMINI_31_FLASH_LITE,
+        max_wall_seconds=2,
+        price_in=Decimal(0),
+        price_out=Decimal(0),
+    )
+    run_id = uuid4()
+    with httpx.Client(
+        base_url="http://gemini.test", transport=httpx.MockTransport(respond)
+    ) as client:
+        adapter = GeminiProvider(api_key="fixture", client=client, limiter=limiter)
+        state = start_run(
+            store=store,
+            provider=RetryingProvider(adapter, RetryPolicy(sleep=clock.advance)),
+            executor=TimedExecutor(),
+            task="Write hello.txt.",
+            settings=settings,
+            clock=clock,
+            run_id=run_id,
+        )
+
+    assert clock.now >= 60
+    assert state.status == "completed"
+    assert state.budget_reason is None
+    assert not replies
+    assert (settings.workspace_root / str(run_id) / "hello.txt").read_text() == "hello"
+    replayed = fold(store.load_events(run_id))
+    assert replayed.usage.active_ms == (750 if wait_kind == "quota" else 1000)
+    assert replayed.usage == state.usage
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "gemini"])
+def test_swebench_active_time_budget_is_shared(provider: str) -> None:
+    plan = estimate_subset(provider)
+    assert plan["max_steps"] == 20
+    assert plan["max_tokens"] == 150_000
+    assert plan["max_output_tokens"] == 4096
+    assert plan["max_wall_seconds"] == 1200
 
 
 def test_budget_precheck_and_request_projection(settings: Settings, tmp_path: Path) -> None:

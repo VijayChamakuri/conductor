@@ -35,6 +35,7 @@ from conductor.fold import PendingTool, RunState, fold
 from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError
 from conductor.models.router import CachingProvider, request_cache_key
+from conductor.models.timing import measure_model_work
 from conductor.otel import add_metric, model_labels, observe_metric, span, step_span, tool_label
 from conductor.pricing import PriceUnknown, estimate_cost_usd, override_price
 from conductor.prompts import SYSTEM_PROMPT
@@ -320,20 +321,20 @@ def _ask_model(
                 projection={"tokens": projected_tokens, "cost_usd": str(projected_cost)},
             )
 
-    started = clock.monotonic()
     step = state.usage.model_calls + 1
     labels = model_labels(request.provider, request.model)
     try:
         with span("conductor.model", run_id=str(run_id), step=step, **labels) as current:
             try:
-                response = cached.complete(request)
+                with measure_model_work(clock.monotonic) as timing:
+                    response = cached.complete(request)
             except ProviderError as exc:
                 if current is not None:
                     current.set_attribute("retry_attempt", exc.attempts)
                     add_metric("model_calls", 1, labels)
                     add_metric("model_retries", max(0, exc.attempts - 1), labels)
                 raise
-            events = _model_events(state, request, response, step, _elapsed_ms(clock, started))
+            events = _model_events(state, request, response, step, timing.duration_ms)
             if current is not None:
                 _record_model(current, events[-1].payload)
     except ProviderError as exc:

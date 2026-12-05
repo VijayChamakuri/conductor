@@ -1,0 +1,12 @@
+{
+  "id": "triage-repro",
+  "suite": "triage",
+  "prompt": "Issue: answer() should return 2. Write repro.txt whose exact contents are the characters python -c \"import app; assert app.answer()==2\" followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {
+    "type": "file_equals",
+    "path": "repro.txt",
+    "content": "python -c \"import app; assert app.answer()==2\"\n"
+  },
+  "fixtures": ["app.py"]
+}

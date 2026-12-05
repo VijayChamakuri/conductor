@@ -53,6 +53,15 @@ def _check(checker: dict[str, Any], workspace: Path, answer: str) -> tuple[bool,
         if needle in text:
             return False, f"{checker['path']} still contains {needle!r}"
         return True, f"{checker['path']} does not contain {needle!r}"
+    if kind == "json_equals":
+        path = _path(workspace, str(checker["path"]))
+        if not path.is_file():
+            return False, f"missing {checker['path']}"
+        actual = json.loads(path.read_text(encoding="utf-8"))
+        expected = checker["content"]
+        if actual != expected:
+            return False, f"{checker['path']} JSON did not match"
+        return True, f"{checker['path']} JSON matched"
     if kind == "answer_equals":
         expected = str(checker["content"])
         if answer.strip() != expected.strip():

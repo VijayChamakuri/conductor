@@ -1,0 +1,7 @@
+[
+  {
+    "tool": "file",
+    "arguments": {"operation": "write", "path": "label.txt", "content": "bug\n"}
+  },
+  {"answer": "Labeled bug."}
+]

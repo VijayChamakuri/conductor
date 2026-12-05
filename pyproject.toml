@@ -55,7 +55,7 @@ strict = true
 packages = ["conductor"]
 mypy_path = "src"
 warn_unused_ignores = true
-exclude = ["evaldata/"]
+exclude = ["evaldata/", "swebench/fixture_repo/", "retrieval/corpus/"]
 
 [[tool.mypy.overrides]]
 module = "jsonschema"

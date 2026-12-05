@@ -1,0 +1,181 @@
+[
+  {
+    "seq": 1,
+    "type": "RunStarted",
+    "payload": {
+      "task": "Create hello.txt",
+      "model": "fake-model",
+      "price": null,
+      "budget": {
+        "max_steps": 8,
+        "max_tokens": 50000,
+        "max_dollars": "0.05",
+        "max_wall_seconds": 120.0
+      },
+      "effort": "low",
+      "run_id": "fe2bd41f-776c-4645-9377-f583fd498c61",
+      "system": "",
+      "base_url": "",
+      "provider": "fake",
+      "thinking": "disabled",
+      "workspace": "workspaces/fe2bd41f-776c-4645-9377-f583fd498c61",
+      "cache_salt": "",
+      "temperature": 0.0,
+      "cache_enabled": false,
+      "response_schema": null,
+      "max_output_tokens": 1024
+    },
+    "created_at": "2026-12-05T10:06:01.384+00:00"
+  },
+  {
+    "seq": 2,
+    "type": "ModelRequested",
+    "payload": {
+      "step": 1,
+      "model": "fake-model",
+      "provider": "fake",
+      "cache_key": "df1b7ecdbd5d45d173466b50431e0c5c97cf6f940050e2cdf2458ff316c4dc44"
+    },
+    "created_at": "2026-12-05T10:06:01.396+00:00"
+  },
+  {
+    "seq": 3,
+    "type": "ModelResponded",
+    "payload": {
+      "step": 1,
+      "model": "fake-model",
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10,
+        "model_cost_usd": "0",
+        "estimated_cost_usd": "0",
+        "model_input_tokens": 20,
+        "model_output_tokens": 10,
+        "reported_input_tokens": 20,
+        "reported_output_tokens": 10
+      },
+      "cached": false,
+      "content": "",
+      "attempts": 1,
+      "provider": "fake",
+      "repaired": false,
+      "tool_calls": [
+        {
+          "id": "call_0_0",
+          "name": "file",
+          "arguments": {
+            "path": "hello.txt",
+            "content": "hello from conductor\n",
+            "operation": "write"
+          }
+        }
+      ],
+      "duration_ms": 0,
+      "raw_content": [
+        {
+          "id": "call_0_0",
+          "name": "file",
+          "type": "tool_use",
+          "input": {
+            "path": "hello.txt",
+            "content": "hello from conductor\n",
+            "operation": "write"
+          }
+        }
+      ],
+      "stop_reason": "tool_use",
+      "fallback_from": null
+    },
+    "created_at": "2026-12-05T10:06:01.396+00:00"
+  },
+  {
+    "seq": 4,
+    "type": "ToolCalled",
+    "payload": {
+      "name": "file",
+      "step": 1,
+      "index": 0,
+      "call_id": "call_0_0",
+      "arguments": {
+        "path": "hello.txt",
+        "content": "hello from conductor\n",
+        "operation": "write"
+      },
+      "idempotency_key": "e47eb5843256013be9b3b473e49a315a51e62bb442570cb44aef7647851d9a4d"
+    },
+    "created_at": "2026-12-05T10:06:01.402+00:00"
+  },
+  {
+    "seq": 5,
+    "type": "Observation",
+    "payload": {
+      "name": "file",
+      "step": 1,
+      "index": 0,
+      "output": "wrote hello.txt (21 bytes)",
+      "call_id": "call_0_0",
+      "is_error": false,
+      "arguments": {
+        "path": "hello.txt",
+        "content": "hello from conductor\n",
+        "operation": "write"
+      },
+      "duration_ms": 1,
+      "idempotency_key": "e47eb5843256013be9b3b473e49a315a51e62bb442570cb44aef7647851d9a4d"
+    },
+    "created_at": "2026-12-05T10:06:01.402+00:00"
+  },
+  {
+    "seq": 6,
+    "type": "ModelRequested",
+    "payload": {
+      "step": 2,
+      "model": "fake-model",
+      "provider": "fake",
+      "cache_key": "a0bb59411996161a3ed7afd84f261ba79877e5078e4c48a89a1b01c6e088ab67"
+    },
+    "created_at": "2026-12-05T10:06:01.407+00:00"
+  },
+  {
+    "seq": 7,
+    "type": "ModelResponded",
+    "payload": {
+      "step": 2,
+      "model": "fake-fallback",
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10,
+        "model_cost_usd": "0",
+        "estimated_cost_usd": "0",
+        "model_input_tokens": 20,
+        "model_output_tokens": 10,
+        "reported_input_tokens": 20,
+        "reported_output_tokens": 10
+      },
+      "cached": false,
+      "content": "Wrote hello.txt in the workspace.",
+      "attempts": 3,
+      "provider": "fake",
+      "repaired": false,
+      "tool_calls": [],
+      "duration_ms": 0,
+      "raw_content": [
+        {
+          "text": "Wrote hello.txt in the workspace.",
+          "type": "text"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "fallback_from": "fake"
+    },
+    "created_at": "2026-12-05T10:06:01.407+00:00"
+  },
+  {
+    "seq": 8,
+    "type": "RunCompleted",
+    "payload": {
+      "answer": "Wrote hello.txt in the workspace."
+    },
+    "created_at": "2026-12-05T10:06:01.414+00:00"
+  }
+]

@@ -17,8 +17,9 @@ uv run conductor swebench estimate --provider anthropic --model claude-haiku-5-5
 ~~~
 
 The benchmark uses 20 model steps, 150,000 tokens, a 4,096-token output cap
-per call, and the existing 120-second timeout for both models. Gemini's
-request projection includes every allowed retry. Start with a
+per call, and a 20-minute active-time budget for both models. The budget
+excludes quota waits and retry backoff. The campaign's reported wall time
+still includes them. Gemini's request projection includes every allowed retry. Start with a
 free-tier project and put its key in the gitignored `.env`. Generation reads
 its provider keys from `.env`. Google applies quotas at the project level.
 The local buckets are keyed by provider and model. The defaults are 15 RPM,

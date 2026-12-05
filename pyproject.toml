@@ -65,3 +65,6 @@ ignore_missing_imports = true
 testpaths = ["tests"]
 addopts = "-q"
 pythonpath = ["."]
+markers = [
+    "live: calls a real provider and costs real money; skipped without that provider's key. Exclude with -m 'not live'.",
+]

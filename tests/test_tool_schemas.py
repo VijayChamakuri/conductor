@@ -7,41 +7,19 @@ tests build the request bodies.
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
 import pytest
 
-from conductor.config import load_dotenv
 from conductor.messages import Message, ModelRequest
 from conductor.models.anthropic import AnthropicProvider, build_anthropic_body
 from conductor.models.openai_compat import build_openai_body
 from conductor.tools.executor import LocalExecutor
+from tests.support import keys_from_dotenv
 
 _COMBINATORS = ("oneOf", "allOf", "anyOf")
 
 
-def _anthropic_key() -> str:
-    """The key from the shell, or else from the repo-root .env.
-
-    load_dotenv never overrides a variable that is already set and does
-    nothing when .env is missing (CI has none). The environment is put back
-    afterwards so nothing else in .env (provider, sandbox, URLs) leaks into
-    the rest of the suite; the key lives only in this module. The conftest
-    fixture still strips keys from the environment for every test.
-    """
-
-    saved = dict(os.environ)
-    try:
-        load_dotenv(Path(__file__).resolve().parents[1] / ".env")
-        return os.environ.get("ANTHROPIC_API_KEY", "").strip()
-    finally:
-        os.environ.clear()
-        os.environ.update(saved)
-
-
 # Captured at import, before the test env fixture clears the key.
-_ANTHROPIC_API_KEY = _anthropic_key()
+_ANTHROPIC_API_KEY = keys_from_dotenv("ANTHROPIC_API_KEY")["ANTHROPIC_API_KEY"]
 
 
 def _request() -> ModelRequest:
@@ -83,6 +61,7 @@ def test_anthropic_and_openai_payloads_use_flat_object_schemas() -> None:
         )
 
 
+@pytest.mark.live
 @pytest.mark.skipif(
     not _ANTHROPIC_API_KEY,
     reason="ANTHROPIC_API_KEY is not set; live schema smoke test skipped",

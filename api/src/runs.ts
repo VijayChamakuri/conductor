@@ -225,6 +225,31 @@ async function liveJob(client: Client, runId: string): Promise<JobRow | undefine
 export const CANCEL_ERROR = "canceled via API";
 
 /**
+ * Close a run: append RunFailed and set runs.status, inside the caller's
+ * transaction. The caller must already hold the run row lock (FOR UPDATE),
+ * the same lock the Python store takes before any append, and must have
+ * checked that the run is still running.
+ */
+export async function appendRunFailed(
+  client: Client,
+  runId: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  const next = await client.query<{ seq: number }>(
+    "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM events WHERE run_id = $1",
+    [runId],
+  );
+  await client.query(
+    `INSERT INTO events (run_id, seq, type, payload, idempotency_key)
+     VALUES ($1, $2, 'RunFailed', $3, NULL)`,
+    [runId, next.rows[0]?.seq ?? 1, payload],
+  );
+  await client.query("UPDATE runs SET status = 'failed', updated_at = now() WHERE id = $1", [
+    runId,
+  ]);
+}
+
+/**
  * Close the run with RunFailed and cancel its live job.
  *
  * A worker inside a step finds the run closed at its next append
@@ -243,18 +268,7 @@ export async function cancelRun(
     }
     let status = run.status;
     if (run.status === "running") {
-      const next = await client.query<{ seq: number }>(
-        "SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM events WHERE run_id = $1",
-        [runId],
-      );
-      await client.query(
-        `INSERT INTO events (run_id, seq, type, payload, idempotency_key)
-         VALUES ($1, $2, 'RunFailed', $3, NULL)`,
-        [runId, next.rows[0]?.seq ?? 1, { error: CANCEL_ERROR }],
-      );
-      await client.query("UPDATE runs SET status = 'failed', updated_at = now() WHERE id = $1", [
-        runId,
-      ]);
+      await appendRunFailed(client, runId, { error: CANCEL_ERROR, error_type: "canceled" });
       status = "failed";
     }
     if (!live) {

@@ -2,17 +2,24 @@
  * The orchestrator: find running jobs whose lease ran out and decide what
  * happens to them with the pure state machine. A job with attempts left goes
  * back to `queued` for any worker to claim; one at max_attempts is `failed`.
- * Either way `last_error` says whose lease expired.
+ * Either way `last_error` says whose lease expired. A job that failed this
+ * way also closes its run in the same transaction: RunFailed with
+ * `error_type: "lease_exhausted"` and runs.status = failed. Otherwise the
+ * run would stay `running` with no live job and nothing left to finish it.
  *
  * Rows are locked with SKIP LOCKED, so two API processes sweeping at once
  * split the work instead of deciding the same row twice. A worker's late
  * heartbeat waits for the lock and then finds `state` changed, which is how
  * it learns it lost the job.
+ *
+ * Lock order is job row, then run row. Cancel takes them the other way, so
+ * the run row is taken with SKIP LOCKED: if a cancel holds it, this job is
+ * left alone and decided on the next sweep, never deadlocked.
  */
 
 import { transaction, type Pool } from "./db.js";
 import { transition, type JobState } from "./machine.js";
-import { JOB_COLUMNS, machineJob, writeJob, type JobRow } from "./runs.js";
+import { JOB_COLUMNS, appendRunFailed, machineJob, writeJob, type JobRow } from "./runs.js";
 
 export interface SweepResult {
   jobId: number;
@@ -41,6 +48,22 @@ export async function sweepExpiredLeases(pool: Pool): Promise<SweepResult[]> {
       });
       if (!decided.ok) {
         continue;
+      }
+      if (decided.job.state === "failed") {
+        const run = await client.query<{ status: string }>(
+          "SELECT status FROM runs WHERE id = $1 FOR UPDATE SKIP LOCKED",
+          [row.run_id],
+        );
+        const header = run.rows[0];
+        if (!header) {
+          continue;
+        }
+        if (header.status === "running") {
+          await appendRunFailed(client, row.run_id, {
+            error: `lease_exhausted: ${decided.job.lastError ?? "lease expired"}`,
+            error_type: "lease_exhausted",
+          });
+        }
       }
       await writeJob(client, row.id, decided.job);
       results.push({

@@ -147,20 +147,6 @@ jobs:
   # numbers, not headline results.
   sandbox-gvisor:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: pgvector/pgvector:pg16
-        env:
-          POSTGRES_USER: conductor
-          POSTGRES_PASSWORD: conductor
-          POSTGRES_DB: conductor
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U conductor -d conductor"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     env:
       DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
       CONDUCTOR_PROVIDER: fake
@@ -181,6 +167,22 @@ jobs:
           sudo systemctl restart docker
           docker info --format '{{json .Runtimes}}' | grep -q runsc
           docker run --rm --runtime=runsc hello-world
+      # Started here, not under `services:`: registering runsc restarts the
+      # Docker daemon, which would kill a service container.
+      - name: Start Postgres after the Docker restart
+        run: |
+          set -euo pipefail
+          docker run -d --name conductor-postgres \
+            -e POSTGRES_USER=conductor -e POSTGRES_PASSWORD=conductor -e POSTGRES_DB=conductor \
+            -p 5432:5432 pgvector/pgvector:pg16
+          for _ in $(seq 1 60); do
+            if docker exec conductor-postgres pg_isready -h 127.0.0.1 -U conductor -d conductor; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs conductor-postgres
+          exit 1
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"

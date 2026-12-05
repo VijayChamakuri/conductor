@@ -30,7 +30,7 @@ The Linux loop-mount disk-fill test from ADR 0006 stays. On a Mac it is the know
 - Tool containers join only the internal network, with `HTTP_PROXY`/`HTTPS_PROXY` set to the proxy.
 - The proxy (`sandbox/egress_proxy.py`) forwards `CONNECT` and absolute-form HTTP only to allowlisted hostnames (exact match, or `*.suffix`) and answers 403 to everything else without resolving it.
 
-A direct connection from a sandbox has no route and usually no DNS. The proxy logs one line per decision: host, port, method, allowed. Each tool call's decisions are recorded on that call's `Observation` as `egress`. No path, header, or body is logged.
+Sandboxes are given the proxy's IP address on the internal network rather than its DNS alias, because Docker's embedded resolver relies on NAT rules that gVisor's network stack does not apply. An address needs no lookup and adds no route. A direct connection from a sandbox has no route and usually no DNS. The proxy logs one line per decision: host, port, method, allowed. Each tool call's decisions are recorded on that call's `Observation` as `egress`. No path, header, or body is logged.
 
 We considered a new `EgressAttempt` event type. It would need a migration of the closed event-type list in both languages and in the viewer for information that only ever belongs to one tool call, so it lives on the Observation instead. The ADR 0006 CIDR allowlist (`CONDUCTOR_SANDBOX_ALLOW`, iptables with NET_ADMIN) still works but is superseded by `--allow-host`.
 

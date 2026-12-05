@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import subprocess
 import threading
@@ -118,6 +119,12 @@ def test_allowlisted_host_is_reachable_and_nothing_else_is(
     ctx = _ctx(tmp_path / "ws")
     try:
         executor.prepare(ctx.workspace, os.environ)
+        # Sandboxes reach the proxy by address: no DNS lookup on the sandbox
+        # side, which gVisor's network stack cannot do through Docker's
+        # embedded resolver.
+        gateway = executor._gateway
+        assert gateway is not None
+        assert re.fullmatch(r"http://\d+\.\d+\.\d+\.\d+:3128", gateway.proxy_url)
         allowed = executor.execute(
             "http", {"method": "GET", "url": f"http://host.docker.internal:{target}/"}, ctx
         )

@@ -32,11 +32,15 @@ def index_workspace(store: Store, scope: str, workspace: Path) -> int:
     if not workspace.is_dir():
         return 0
     for path in sorted(workspace.rglob("*")):
-        if not path.is_file() or path.suffix.lower() not in _TEXT_SUFFIXES:
+        if path.suffix.lower() not in _TEXT_SUFFIXES or path.is_symlink() or not path.is_file():
             continue
         if path.stat().st_size > 100_000:
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+        data = path.read_bytes()
+        # A text suffix can belong to a binary fixture. PostgreSQL text rejects NUL.
+        if b"\x00" in data:
+            continue
+        text = data.decode("utf-8", errors="replace")
         documents.append((str(path.relative_to(workspace)), text))
     return index_paths(store, scope, documents)
 

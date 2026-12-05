@@ -41,6 +41,12 @@ jobs:
         run: docker build -t conductor-sandbox:local docker
       - name: Test
         run: uv run pytest
+      - name: Property tests (fold and replay on generated and recorded runs)
+        run: uv run pytest -q tests/test_fold.py tests/test_fold_recorded.py
+      - name: Replay determinism
+        run: uv run conductor replay-suite --n 20 --results-dir results
+      - name: Schema contracts are current
+        run: uv run python -m conductor.contracts --check
       - name: Eval smoke
         run: uv run conductor eval run --provider fake --sandbox local --tasks write-hello --k 1 --concurrency 1
 
@@ -64,3 +70,72 @@ jobs:
       - name: Typecheck viewer
         working-directory: viewer
         run: npm run typecheck
+
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: conductor
+          POSTGRES_PASSWORD: conductor
+          POSTGRES_DB: conductor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U conductor -d conductor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
+      CONDUCTOR_PROVIDER: fake
+      CONDUCTOR_MODEL: fake-model
+      CONDUCTOR_API_URL: http://127.0.0.1:8787
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - name: Install API
+        working-directory: api
+        run: npm ci
+      - name: Typecheck API
+        working-directory: api
+        run: npm run typecheck
+      - name: Lint API
+        working-directory: api
+        run: npm run lint
+      - name: Test API (state machine properties, contracts, routes, orchestrator)
+        working-directory: api
+        run: npm test
+      - name: Build API
+        working-directory: api
+        run: npm run build
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python dependencies
+        run: uv sync --all-groups --frozen
+      - name: Start the API
+        env:
+          CONDUCTOR_ORCHESTRATOR_INTERVAL_MS: "500"
+        run: |
+          node api/dist/server.js > api.log 2>&1 &
+          for _ in $(seq 1 40); do
+            if curl -sf http://127.0.0.1:8787/healthz; then exit 0; fi
+            sleep 0.5
+          done
+          cat api.log
+          exit 1
+      - name: End to end through the API (CLI, two workers, worker-kill chaos)
+        env:
+          CONDUCTOR_E2E_REQUIRED: "1"
+        run: uv run pytest -q tests/test_api_e2e.py
+      - name: Worker-kill chaos through the API
+        run: CHAOS_MODE=worker CHAOS_N=4 CHAOS_COVER=1 ./scripts/chaos.sh
+      - name: API log
+        if: always()
+        run: tail -n 200 api.log || true

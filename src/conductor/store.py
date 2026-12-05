@@ -48,6 +48,20 @@ class RunNotFound(StoreError):
     pass
 
 
+class RunClosed(StoreError):
+    """The run already has a terminal event. Nothing more may be appended.
+
+    The API cancels a run by appending `RunFailed` while a worker may still be
+    inside a tool. The worker's next append lands here instead of writing
+    after the terminal event, and the loop folds the closed log and returns.
+    """
+
+    def __init__(self, run_id: UUID, status: str) -> None:
+        super().__init__(f"run {run_id} is {status}")
+        self.run_id = run_id
+        self.status = status
+
+
 class IdempotencyConflict(StoreError):
     def __init__(self, idempotency_key: str) -> None:
         super().__init__(f"observation already recorded for {idempotency_key}")
@@ -270,7 +284,7 @@ class Store:
             conn.execute("ALTER TABLE events DISABLE TRIGGER USER")
             try:
                 conn.execute(
-                    "TRUNCATE events, llm_cache, runs, eval_jobs, code_chunks "
+                    "TRUNCATE run_jobs, events, llm_cache, runs, eval_jobs, code_chunks "
                     "RESTART IDENTITY CASCADE"
                 )
             finally:
@@ -337,11 +351,13 @@ class Store:
     def _append_once(self, run_id: UUID, events: list[NewEvent]) -> list[Event]:
         with self._connection() as conn:
             locked = conn.execute(
-                "SELECT id FROM runs WHERE id = %s FOR UPDATE",
+                "SELECT id, status FROM runs WHERE id = %s FOR UPDATE",
                 (run_id,),
             ).fetchone()
             if locked is None:
                 raise RunNotFound(str(run_id))
+            if locked["status"] != "running":
+                raise RunClosed(run_id, str(locked["status"]))
             current = conn.execute(
                 "SELECT COALESCE(MAX(seq), 0) AS seq FROM events WHERE run_id = %s",
                 (run_id,),

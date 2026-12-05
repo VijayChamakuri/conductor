@@ -8,6 +8,7 @@ provider object, which is what a new process would have.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
 from threading import Thread
@@ -16,11 +17,19 @@ from uuid import UUID
 import pytest
 
 from conductor.db import connect
-from conductor.events import EventType
+from conductor.events import Event, EventType
 from conductor.fold import fold, replay
-from conductor.loop import Clock, LoopHooks, _apply_tool, continue_run, prepare_run, start_run
+from conductor.loop import (
+    Clock,
+    CrashRequested,
+    LoopHooks,
+    _apply_tool,
+    continue_run,
+    prepare_run,
+    start_run,
+)
 from conductor.models.fake import FakeProvider, ScriptStep
-from conductor.store import IdempotencyConflict, NewEvent, Store
+from conductor.store import IdempotencyConflict, NewEvent, RunClosed, Store
 from conductor.tools.executor import LocalExecutor
 from tests.support import CountingExecutor
 
@@ -209,14 +218,24 @@ def test_crash_before_observation_retries_the_open_tool(store: Store, settings) 
 
 
 def test_applying_a_recorded_tool_again_does_not_execute_it(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
-    state = start_run(
-        store=store,
-        provider=FakeProvider(script=_script()),
-        executor=LocalExecutor(),
-        task="Create hello.txt",
-        settings=settings,
-    )
-    run_id = UUID(str(state.run_id))
+    # Stop right after the observation commits so the run is still open:
+    # the unique index, not the closed-run guard, is what must reject the
+    # second observation.
+    def stop_after_observation(events: Sequence[Event]) -> None:
+        if any(event.type is EventType.OBSERVATION for event in events):
+            raise CrashRequested("observation committed")
+
+    with pytest.raises(CrashRequested) as crashed:
+        start_run(
+            store=store,
+            provider=FakeProvider(script=_script()),
+            executor=LocalExecutor(),
+            task="Create hello.txt",
+            settings=settings,
+            hooks=LoopHooks(after_events=stop_after_observation),
+        )
+    assert crashed.value.run_id is not None
+    run_id = crashed.value.run_id
     events = store.load_events(run_id)
     responded_at = next(
         index for index, event in enumerate(events) if event.type is EventType.MODEL_RESPONDED
@@ -244,6 +263,38 @@ def test_applying_a_recorded_tool_again_does_not_execute_it(store: Store, settin
                 payload={"idempotency_key": pending[0].idempotency_key, "output": "again"},
             ),
         )
+
+
+def test_a_closed_run_takes_no_more_events(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    state = start_run(
+        store=store,
+        provider=FakeProvider(script=_script()),
+        executor=LocalExecutor(),
+        task="Create hello.txt",
+        settings=settings,
+    )
+    run_id = UUID(str(state.run_id))
+    before = len(store.load_events(run_id))
+    with pytest.raises(RunClosed):
+        store.append(run_id, NewEvent(type=EventType.RUN_FAILED, payload={"error": "late"}))
+    assert len(store.load_events(run_id)) == before
+
+
+def test_should_stop_leaves_the_run_resumable(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    run_id = prepare_run(store=store, task="Create hello.txt", settings=settings)
+    stopped = continue_run(
+        run_id,
+        store=store,
+        provider=FakeProvider(script=_script()),
+        executor=LocalExecutor(),
+        hooks=LoopHooks(should_stop=lambda: True),
+    )
+    assert stopped.status == "running"
+    assert len(store.load_events(run_id)) == 1
+    finished = continue_run(
+        run_id, store=store, provider=FakeProvider(script=_script()), executor=LocalExecutor()
+    )
+    assert finished.status == "completed"
 
 
 def test_two_resumers_execute_each_tool_once(store: Store, settings) -> None:  # type: ignore[no-untyped-def]

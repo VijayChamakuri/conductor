@@ -170,8 +170,24 @@ def _http(arguments: dict[str, Any]) -> tuple[str, bool]:
     path = parsed.path or "/"
     if parsed.query:
         path = f"{path}?{parsed.query}"
-    connection_cls = HTTPSConnection if parsed.scheme == "https" else HTTPConnection
-    connection = connection_cls(parsed.hostname, port, timeout=float(timeout))
+    proxy = os.environ.get("HTTPS_PROXY" if parsed.scheme == "https" else "HTTP_PROXY")
+    connection: HTTPConnection
+    if proxy:
+        # The egress allowlist: the proxy is the only route out (ADR 0013).
+        hop = urlparse(proxy)
+        if parsed.scheme == "https":
+            connection = HTTPSConnection(
+                hop.hostname or "", hop.port or 3128, timeout=float(timeout)
+            )
+            connection.set_tunnel(parsed.hostname, port)
+        else:
+            connection = HTTPConnection(
+                hop.hostname or "", hop.port or 3128, timeout=float(timeout)
+            )
+            path = url
+    else:
+        connection_cls = HTTPSConnection if parsed.scheme == "https" else HTTPConnection
+        connection = connection_cls(parsed.hostname, port, timeout=float(timeout))
     try:
         payload = body.encode("utf-8") if isinstance(body, str) else None
         connection.request(

@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
 
-import { loadSystemPrompt } from "../src/defaults.js";
+import { loadPricing, loadSystemPrompt } from "../src/defaults.js";
 import { buildRunStart } from "../src/runStarted.js";
 import { API_SCHEMAS, CreateRunRequest, jsonSchemaOf } from "../src/schemas.js";
 import { SCHEMAS_ROOT, assertValid, makeAjv, readSchema } from "./support.js";
@@ -98,12 +98,22 @@ describe("RunStarted written by the API", () => {
       retry_attempts: 4,
       price: { input_per_million: "0.5", output_per_million: "1.5" },
       response_schema: { type: "object", properties: { ok: { type: "boolean" } } },
+      sandbox_runtime: "gvisor",
+      allow_hosts: ["example.com", "*.example.org"],
+      sandbox_timeout: 90,
+      sandbox_browser: true,
     };
     assertValid("api/create_run_request.json", body);
     const start = buildRunStart(CreateRunRequest.parse(body), runId, loadSystemPrompt());
     assertValid("run_started.json", start.payload);
     assertValid("run_config.json", start.config);
     expect(start.workspaceDir).toBe(`/tmp/workspaces/${runId}`);
+  });
+
+  it("reads the price table Python wrote", () => {
+    const pricing = loadPricing();
+    expect(pricing.freeProviders).toContain("fake");
+    expect(pricing.priced.anthropic).toContain("claude-haiku-5-5");
   });
 
   it("uses the system prompt Python wrote", () => {

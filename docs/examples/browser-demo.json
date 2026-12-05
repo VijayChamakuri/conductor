@@ -1,0 +1,15 @@
+[
+  {
+    "tool": "browser",
+    "arguments": {
+      "steps": [
+        {"action": "goto", "url": "http://host.docker.internal:8766/demo-page.html"},
+        {"action": "fill", "selector": "#name", "value": "sandbox"},
+        {"action": "click", "selector": "#go"},
+        {"action": "text", "selector": "#out"},
+        {"action": "screenshot", "path": "shots/demo.png"}
+      ]
+    }
+  },
+  {"answer": "Filled the form, clicked Go, read the result, and saved shots/demo.png."}
+]

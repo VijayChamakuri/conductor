@@ -71,11 +71,14 @@ def start_run(client: ApiClient, base: Settings, arguments: dict[str, Any]) -> d
         settings = replace(settings, max_steps=int(arguments["max_steps"]))
     if "max_dollars" in arguments:
         settings = replace(settings, max_dollars=Decimal(str(arguments["max_dollars"])))
-    if "price_in" in arguments or "price_out" in arguments:
+    if ("price_in" in arguments) != ("price_out" in arguments):
+        # Same rule as the CLI: a half-priced model is not priced.
+        raise ValueError("price_in and price_out go together: pass both or neither")
+    if "price_in" in arguments:
         settings = replace(
             settings,
-            price_in=Decimal(str(arguments.get("price_in", 0))),
-            price_out=Decimal(str(arguments.get("price_out", 0))),
+            price_in=Decimal(str(arguments["price_in"])),
+            price_out=Decimal(str(arguments["price_out"])),
         )
     check_runnable(settings)
     created = client.create_run(run_spec(settings, str(arguments["task"])))

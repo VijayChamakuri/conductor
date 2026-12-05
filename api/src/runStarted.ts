@@ -58,6 +58,10 @@ export function buildRunStart(spec: CreateRunRequest, runId: string, systemPromp
     fallback: spec.fallback,
     mcp_command: spec.mcp_command,
     retry_attempts: spec.retry_attempts,
+    sandbox_runtime: spec.sandbox_runtime,
+    allow_hosts: spec.allow_hosts,
+    sandbox_timeout: spec.sandbox_timeout,
+    sandbox_browser: spec.sandbox_browser,
   };
   return { workspaceDir, payload, config };
 }

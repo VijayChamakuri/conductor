@@ -98,6 +98,45 @@ describe("POST /runs", () => {
   });
 });
 
+describe("POST /runs pricing", () => {
+  it("rejects an unpriced model up front and writes nothing", async () => {
+    const task = `unpriced ${String(Math.random())}`;
+    for (const payload of [
+      { task, provider: "openai", model: "any-model" },
+      { task, provider: "gemini", model: "any-model" },
+      { task, provider: "openai_compat", model: "m", base_url: "http://127.0.0.1:9/v1" },
+      { task, provider: "anthropic", model: "claude-not-in-the-table" },
+      { task, provider: "fake", model: "fake-model", fallback: "openai:any-model" },
+      { task, provider: "fake", model: "fake-model", fallback: "nope:model" },
+    ]) {
+      const response = await app.inject({ method: "POST", url: "/runs", payload });
+      expect(response.statusCode, JSON.stringify(payload)).toBe(400);
+      assertValid("api/error_response.json", response.json());
+    }
+    const message = (
+      await app.inject({
+        method: "POST",
+        url: "/runs",
+        payload: { task, provider: "openai", model: "any-model" },
+      })
+    ).json<{ error: string }>().error;
+    expect(message).toContain("openai:any-model");
+    expect(message).toContain("price");
+    const left = await pool.query("SELECT id FROM runs WHERE task = $1", [task]);
+    expect(left.rowCount).toBe(0);
+  });
+
+  it("accepts priced, free, and explicitly priced models", async () => {
+    await create({ provider: "anthropic", model: "claude-haiku-5-5" });
+    await create({ provider: "fake", model: "fake-model", fallback: "groq:some-model" });
+    await create({
+      provider: "openai",
+      model: "any-model",
+      price: { input_per_million: "1", output_per_million: "2" },
+    });
+  });
+});
+
 describe("GET /runs", () => {
   it("returns the run with its events and job", async () => {
     const created = await create();

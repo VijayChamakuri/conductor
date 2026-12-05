@@ -82,6 +82,10 @@ def _isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Set
         "GROQ_API_KEY",
         "GEMINI_API_KEY",
         "OPENAI_BASE_URL",
+        "CONDUCTOR_OPENAI_COMPAT_API_KEY",
+        "CONDUCTOR_OPENAI_COMPAT_BASE_URL",
+        "CONDUCTOR_ALLOW_HOSTS",
+        "CONDUCTOR_SANDBOX_RUNTIME",
     ):
         monkeypatch.delenv(name, raising=False)
     # `settings` is the object tests pass into the loop. The env above is what

@@ -13,6 +13,7 @@ reads the cache instead of paying again.
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 
 import httpx
 
@@ -27,7 +28,7 @@ from conductor.messages import (
     tool_spec_to_dict,
 )
 from conductor.models.anthropic import AnthropicProvider
-from conductor.models.base import ModelProvider
+from conductor.models.base import ModelProvider, ProviderError
 from conductor.models.fake import FakeProvider
 from conductor.models.openai_compat import OpenAICompatProvider
 from conductor.store import Store
@@ -52,6 +53,25 @@ def build_provider(
 
     del model  # The ModelRequest carries the id. Kept so callers read clearly.
     name = provider or settings.provider
+    primary = _build_named(settings, name, client=client)
+    fallback_name = settings.fallback.strip().lower()
+    if not fallback_name or fallback_name == name:
+        return primary
+    fallback = _build_named(settings, fallback_name, client=client)
+    return FallbackProvider(
+        primary=primary,
+        fallback=fallback,
+        primary_name=name,
+        fallback_name=fallback_name,
+    )
+
+
+def _build_named(
+    settings: Settings,
+    name: str,
+    *,
+    client: httpx.Client | None,
+) -> ModelProvider:
     if name == "fake":
         return FakeProvider()
     if name == "anthropic":
@@ -70,6 +90,46 @@ def build_provider(
             client=client,
         )
     raise ConfigError(f"unknown provider {name!r}")
+
+
+class FallbackProvider:
+    """Try the primary provider, then one fallback.
+
+    The fallback runs only when the primary raises `ProviderError` before a
+    response exists. The event log records who was asked (`fallback_from`)
+    and who answered (`provider` on the response). A cache hit is not a
+    fallback: the stored response is returned as-is.
+    """
+
+    def __init__(
+        self,
+        *,
+        primary: ModelProvider,
+        fallback: ModelProvider,
+        primary_name: str,
+        fallback_name: str,
+    ) -> None:
+        self.primary = primary
+        self.fallback = fallback
+        self.primary_name = primary_name
+        self.fallback_name = fallback_name
+
+    def complete(self, request: ModelRequest) -> ModelResponse:
+        try:
+            return self.primary.complete(request)
+        except ProviderError:
+            response = self.fallback.complete(request)
+            return replace(
+                response,
+                provider=self.fallback_name,
+                fallback_from=self.primary_name,
+            )
+
+    def close(self) -> None:
+        for item in (self.primary, self.fallback):
+            closer = getattr(item, "close", None)
+            if callable(closer):
+                closer()
 
 
 def _compat_endpoint(settings: Settings, name: str) -> tuple[str, str]:

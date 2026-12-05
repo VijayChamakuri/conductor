@@ -1,23 +1,30 @@
 """Postgres store for runs, the append-only event log, and the response cache.
 
+One connection is kept per thread and reused. Opening a TCP connection per
+query exhausts Docker Desktop's port proxy long before Postgres itself is
+unhappy. psycopg connections are not shared across threads, so each thread
+owns the one it opened.
+
 Appends take a row lock on the run, then allocate `max(seq) + 1`. The unique
 constraint is the backstop if two connections race. The session advisory lock
-in `run_lock` is what keeps two `resume` processes from both deciding the
-next step. It is session-level on purpose: a killed process drops its
-connection, Postgres releases the lock, and the next resume can proceed.
+in `run_lock` is a separate autocommit connection: a killed process drops
+that session, Postgres releases the lock, and the next resume can proceed.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterator
+import threading
+import time
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, TypeVar
 from uuid import UUID
 
 import psycopg
+from psycopg.pq import TransactionStatus
 from psycopg.types.json import Jsonb
 
 from conductor.db import apply_migrations, connect
@@ -53,9 +60,14 @@ _TERMINAL_STATUS = {
 }
 
 
+_T = TypeVar("_T")
+_READ_ATTEMPTS = 3
+
+
 class Store:
     def __init__(self, database_url: str) -> None:
         self.database_url = database_url
+        self._local = threading.local()
 
     def migrate(self) -> list[str]:
         return apply_migrations(self.database_url)
@@ -88,7 +100,7 @@ class Store:
             return self._insert(conn, run_id, 1, started)
 
     def get_run(self, run_id: UUID) -> dict[str, Any] | None:
-        with self._connection() as conn:
+        def op(conn: psycopg.Connection[dict[str, Any]]) -> dict[str, Any] | None:
             return conn.execute(
                 """
                 SELECT id, task, status, workspace_dir, config, created_at, updated_at
@@ -97,6 +109,8 @@ class Store:
                 """,
                 (run_id,),
             ).fetchone()
+
+        return self._read(op)
 
     def append(self, run_id: UUID, event: NewEvent) -> Event:
         stored = self.append_many(run_id, [event])
@@ -136,8 +150,8 @@ class Store:
         raise StoreError("could not allocate an event sequence") from last_error
 
     def load_events(self, run_id: UUID) -> list[Event]:
-        with self._connection() as conn:
-            rows = conn.execute(
+        def op(conn: psycopg.Connection[dict[str, Any]]) -> list[dict[str, Any]]:
+            return conn.execute(
                 """
                 SELECT seq, type, payload, idempotency_key, created_at
                 FROM events
@@ -146,11 +160,12 @@ class Store:
                 """,
                 (run_id,),
             ).fetchall()
-        return [_event_from_row(row) for row in rows]
+
+        return [_event_from_row(row) for row in self._read(op)]
 
     def find_observation(self, run_id: UUID, idempotency_key: str) -> Event | None:
-        with self._connection() as conn:
-            row = conn.execute(
+        def op(conn: psycopg.Connection[dict[str, Any]]) -> dict[str, Any] | None:
+            return conn.execute(
                 """
                 SELECT seq, type, payload, idempotency_key, created_at
                 FROM events
@@ -158,16 +173,20 @@ class Store:
                 """,
                 (run_id, idempotency_key),
             ).fetchone()
+
+        row = self._read(op)
         if row is None:
             return None
         return _event_from_row(row)
 
     def cache_get(self, cache_key: str) -> dict[str, Any] | None:
-        with self._connection() as conn:
-            row = conn.execute(
+        def op(conn: psycopg.Connection[dict[str, Any]]) -> dict[str, Any] | None:
+            return conn.execute(
                 "SELECT response FROM llm_cache WHERE cache_key = %s",
                 (cache_key,),
             ).fetchone()
+
+        row = self._read(op)
         if row is None:
             return None
         response = row["response"]
@@ -196,18 +215,25 @@ class Store:
 
     @contextmanager
     def run_lock(self, run_id: UUID) -> Iterator[None]:
-        """Block other resumers of this run until the block exits or we die."""
+        """Block other resumers of this run until the block exits or we die.
+
+        This connection is not the reused query connection. The advisory lock
+        is session-level, so it has to live on a connection that stays open
+        for the whole critical section and is not committed away.
+        """
 
         key = advisory_key(str(run_id), "run")
-        conn = connect(self.database_url, autocommit=True)
-        conn.execute("SELECT pg_advisory_lock(%s)", (key,))
+        conn = _connect_with_retry(self.database_url, autocommit=True)
         try:
-            yield
-        finally:
+            conn.execute("SELECT pg_advisory_lock(%s)", (key,))
             try:
-                conn.execute("SELECT pg_advisory_unlock(%s)", (key,))
+                yield
             finally:
-                conn.close()
+                # A dead session already dropped the lock. An unlock error
+                # here must not replace the exception from the body.
+                _unlock_quietly(conn, key)
+        finally:
+            _close_quietly(conn)
 
     def reset_for_tests(self) -> None:
         """Empty the tables. Tests only.
@@ -224,17 +250,57 @@ class Store:
             finally:
                 conn.execute("ALTER TABLE events ENABLE TRIGGER USER")
 
+    def _read(self, op: Callable[[psycopg.Connection[dict[str, Any]]], _T]) -> _T:
+        """Run a read, retrying a dropped connection.
+
+        The operation must not write. A transient OperationalError is the
+        Docker port-proxy closing an idle socket, not a statement result.
+        """
+
+        last: psycopg.OperationalError | None = None
+        for attempt in range(_READ_ATTEMPTS):
+            try:
+                with self._connection() as conn:
+                    return op(conn)
+            except psycopg.OperationalError as exc:
+                last = exc
+                self._discard()
+                if attempt + 1 == _READ_ATTEMPTS:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
+        raise StoreError("read failed") from last
+
     @contextmanager
     def _connection(self) -> Iterator[psycopg.Connection[dict[str, Any]]]:
-        conn = connect(self.database_url)
+        """One transaction on this thread's connection. The connection stays open."""
+
+        conn = self._borrow()
         try:
             yield conn
             conn.commit()
         except Exception:
-            conn.rollback()
+            _rollback_quietly(conn)
+            if _dead(conn):
+                self._discard()
             raise
-        finally:
-            conn.close()
+
+    def _borrow(self) -> psycopg.Connection[dict[str, Any]]:
+        conn = getattr(self._local, "conn", None)
+        if isinstance(conn, psycopg.Connection) and not _dead(conn):
+            if conn.info.transaction_status != TransactionStatus.IDLE:
+                _rollback_quietly(conn)
+            if not _dead(conn) and conn.info.transaction_status == TransactionStatus.IDLE:
+                return conn
+        self._discard()
+        fresh = _connect_with_retry(self.database_url)
+        self._local.conn = fresh
+        return fresh
+
+    def _discard(self) -> None:
+        conn = getattr(self._local, "conn", None)
+        self._local.conn = None
+        if isinstance(conn, psycopg.Connection):
+            _close_quietly(conn)
 
     def _append_once(self, run_id: UUID, events: list[NewEvent]) -> list[Event]:
         with self._connection() as conn:
@@ -285,6 +351,57 @@ class Store:
         if row is None:
             raise StoreError("insert did not return the event")
         return _event_from_row(row)
+
+
+def _connect_with_retry(
+    database_url: str, *, autocommit: bool = False
+) -> psycopg.Connection[dict[str, Any]]:
+    """Open one connection. Retry only the TCP handshake, not a statement."""
+
+    last: psycopg.OperationalError | None = None
+    for attempt in range(_READ_ATTEMPTS):
+        try:
+            return connect(database_url, autocommit=autocommit)
+        except psycopg.OperationalError as exc:
+            last = exc
+            if attempt + 1 == _READ_ATTEMPTS:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+    raise StoreError("could not connect") from last
+
+
+def _dead(conn: psycopg.Connection[dict[str, Any]]) -> bool:
+    if conn.closed:
+        return True
+    try:
+        status = conn.info.transaction_status
+    except psycopg.OperationalError:
+        return True
+    return status == TransactionStatus.UNKNOWN
+
+
+def _rollback_quietly(conn: psycopg.Connection[dict[str, Any]]) -> None:
+    try:
+        if not conn.closed:
+            conn.rollback()
+    except psycopg.OperationalError:
+        return
+
+
+def _unlock_quietly(conn: psycopg.Connection[dict[str, Any]], key: int) -> None:
+    try:
+        if conn.closed:
+            return
+        conn.execute("SELECT pg_advisory_unlock(%s)", (key,))
+    except psycopg.OperationalError:
+        return
+
+
+def _close_quietly(conn: psycopg.Connection[dict[str, Any]]) -> None:
+    try:
+        conn.close()
+    except psycopg.OperationalError:
+        return
 
 
 def advisory_key(*parts: str) -> int:

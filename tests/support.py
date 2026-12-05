@@ -78,3 +78,27 @@ def expire_lease(database_url: str, job_id: int) -> None:
             (job_id,),
         )
         conn.commit()
+
+
+def keys_from_dotenv(*names: str) -> dict[str, str]:
+    """Values of `names` from the shell, or else from the repo-root .env.
+
+    For live tests only. load_dotenv never overrides a set variable and does
+    nothing without .env (CI has none). The environment is put back
+    afterwards, so nothing else from .env leaks into the suite and the
+    conftest fixture still strips keys for every other test. Never print the
+    result.
+    """
+
+    import os
+    from pathlib import Path
+
+    from conductor.config import load_dotenv
+
+    saved = dict(os.environ)
+    try:
+        load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+        return {name: os.environ.get(name, "").strip() for name in names}
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)

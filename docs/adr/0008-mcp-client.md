@@ -25,3 +25,7 @@ The command is stored on the run header, without secrets, so resume starts the s
 - An MCP tool that is not idempotent has the same at-least-once window as a shell command. ADR 0003 still applies.
 - HTTP and SSE transports are not implemented.
 - The fake provider's built-in script does not call `ping`. A test script does. A real model will see `ping` in the tool list when the flag is set.
+
+## Amendment (2026-12-05)
+
+Conductor is now also an MCP server: `conductor mcp serve` offers `start_run`, `get_run`, `list_runs`, `cancel_run`, and `resume_run` over stdio, all through the API. It accepts both newline-delimited JSON (the MCP stdio transport) and the `Content-Length` framing this client speaks. See [docs/mcp-server.md](../mcp-server.md).

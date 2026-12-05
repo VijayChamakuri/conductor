@@ -9,19 +9,28 @@ recorded event log, not from a temperature of zero.
 Thinking blocks, when the model emits them, are stored as `raw_content` and
 sent back unchanged. Reconstructing them from the visible text would make
 the following tool-result turn fail.
+
+Structured output is forced tool use: the response schema becomes a tool
+named `structured_output` and `tool_choice` makes the model call some tool,
+so its final answer arrives as that tool's input. With adaptive thinking
+forced tool choice is not allowed, so the tool is offered with `auto` and
+the router's validation and repair do the rest (ADR 0012).
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import httpx
 
 from conductor.messages import Message, ModelRequest, ModelResponse, ToolCall, ToolSpec
 from conductor.models.base import ProviderError
+from conductor.models.http import post_json
 
 ANTHROPIC_VERSION = "2026-10-21"
 ANTHROPIC_URL = "https://api.anthropic.com"
+STRUCTURED_TOOL = "structured_output"
 
 
 class AnthropicProvider:
@@ -44,28 +53,18 @@ class AnthropicProvider:
             self._client.close()
 
     def complete(self, request: ModelRequest) -> ModelResponse:
-        body = build_anthropic_body(request)
-        try:
-            response = self._client.post(
-                "/v1/messages",
-                headers={
-                    "x-api-key": self._api_key,
-                    "anthropic-version": ANTHROPIC_VERSION,
-                    "content-type": "application/json",
-                },
-                json=body,
-            )
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"anthropic request failed: {exc}") from exc
-        if response.status_code >= 400:
-            detail = response.text[:500].replace(self._api_key, "***")
-            raise ProviderError(f"anthropic HTTP {response.status_code}: {detail}")
-        try:
-            payload = response.json()
-        except ValueError as exc:
-            raise ProviderError("anthropic returned a non-JSON body") from exc
-        if not isinstance(payload, dict):
-            raise ProviderError("anthropic returned a JSON value that was not an object")
+        payload = post_json(
+            self._client,
+            "/v1/messages",
+            provider="anthropic",
+            headers={
+                "x-api-key": self._api_key,
+                "anthropic-version": ANTHROPIC_VERSION,
+                "content-type": "application/json",
+            },
+            body=build_anthropic_body(request),
+            secrets=(self._api_key,),
+        )
         return parse_anthropic_response(payload, model=request.model)
 
 
@@ -77,6 +76,22 @@ def build_anthropic_body(request: ModelRequest) -> dict[str, Any]:
         "messages": anthropic_messages(request.messages),
         "tools": [anthropic_tool(spec) for spec in request.tools],
     }
+    if request.response_schema is not None:
+        body["tools"].append(
+            {
+                "name": STRUCTURED_TOOL,
+                "description": (
+                    "Give your final answer by calling this tool. Its input is the answer."
+                ),
+                "input_schema": request.response_schema,
+            }
+        )
+        if request.thinking != "disabled":
+            body["tool_choice"] = {"type": "auto"}
+        elif request.tools:
+            body["tool_choice"] = {"type": "any"}
+        else:
+            body["tool_choice"] = {"type": "tool", "name": STRUCTURED_TOOL}
     # `display` is illegal together with thinking disabled. Effort is the
     # cost dial: low asks for a short answer and fewer tool calls.
     if request.thinking == "disabled":
@@ -118,7 +133,9 @@ def anthropic_messages(messages: tuple[Message, ...] | list[Message]) -> list[di
 
 
 def assistant_blocks(message: Message) -> list[dict[str, Any]]:
-    if message.raw_content is not None:
+    # Only echo blocks that are Anthropic's own. A turn answered by another
+    # provider (a fallback) has raw parts in that provider's shape.
+    if message.raw_content and all("type" in block for block in message.raw_content):
         return [dict(block) for block in message.raw_content]
     blocks: list[dict[str, Any]] = []
     if message.content:
@@ -158,11 +175,18 @@ def parse_anthropic_response(payload: dict[str, Any], *, model: str) -> ModelRes
     texts: list[str] = []
     calls: list[ToolCall] = []
     raw: list[dict[str, Any]] = []
+    structured: str | None = None
     for block in raw_blocks:
         if not isinstance(block, dict) or "type" not in block:
             raise ProviderError("anthropic content block was not an object")
-        raw.append(dict(block))
         block_type = str(block["type"])
+        if block_type == "tool_use" and block.get("name") == STRUCTURED_TOOL:
+            # The final answer, not a tool to run. It is kept out of
+            # raw_content so a later turn never echoes a tool_use that has
+            # no tool_result.
+            structured = json.dumps(block.get("input"), ensure_ascii=False, sort_keys=True)
+            continue
+        raw.append(dict(block))
         if block_type == "text":
             texts.append(str(block.get("text") or ""))
         elif block_type == "tool_use":
@@ -184,7 +208,7 @@ def parse_anthropic_response(payload: dict[str, Any], *, model: str) -> ModelRes
     output_tokens = _count(usage.get("output_tokens"))
     stop_reason = payload.get("stop_reason")
     return ModelResponse(
-        content="".join(texts),
+        content=structured if structured is not None else "".join(texts),
         tool_calls=tuple(calls),
         input_tokens=input_tokens,
         output_tokens=output_tokens,

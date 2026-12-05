@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "get_run output",
+  "type": "object",
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "task": {
+      "type": "string"
+    },
+    "status": {
+      "enum": [
+        "running",
+        "completed",
+        "failed",
+        "budget_exceeded"
+      ]
+    },
+    "job_state": {
+      "enum": [
+        "queued",
+        "running",
+        "succeeded",
+        "failed",
+        "canceled",
+        null
+      ]
+    },
+    "attempts": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "answer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "error": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "events": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cost_usd": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "run_id",
+    "task",
+    "status",
+    "job_state",
+    "attempts",
+    "answer",
+    "error",
+    "events",
+    "cost_usd"
+  ],
+  "additionalProperties": false
+}

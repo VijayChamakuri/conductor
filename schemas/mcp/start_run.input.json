@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "start_run input",
+  "type": "object",
+  "properties": {
+    "task": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100000
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "max_steps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "max_dollars": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sandbox": {
+      "enum": [
+        "local",
+        "docker"
+      ]
+    },
+    "base_url": {
+      "type": "string"
+    },
+    "price_in": {
+      "type": "number",
+      "minimum": 0
+    },
+    "price_out": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "task"
+  ],
+  "additionalProperties": false
+}

@@ -9,6 +9,17 @@ import { z } from "zod";
 
 import { JOB_STATES } from "./machine.js";
 
+// conductor.config.PROVIDERS. schemas/run_started.json lists the same names.
+export const PROVIDERS = [
+  "anthropic",
+  "openai",
+  "gemini",
+  "openai_compat",
+  "groq",
+  "ollama",
+  "fake",
+] as const;
+
 // Accepts any RFC 4122 layout, including the nil UUID a client may probe with.
 export const RunId = z
   .string()
@@ -21,7 +32,7 @@ const Decimal = z.string().regex(/^\d+(\.\d+)?$/, "must be a non-negative decima
 export const CreateRunRequest = z
   .strictObject({
     task: z.string().min(1).max(100_000),
-    provider: z.enum(["anthropic", "openai", "groq", "ollama", "gemini", "fake"]).default("fake"),
+    provider: z.enum(PROVIDERS).default("fake"),
     model: z.string().min(1).default("fake-model"),
     budget: z
       .strictObject({
@@ -43,6 +54,16 @@ export const CreateRunRequest = z
     mcp_command: z.string().default(""),
     workspace_root: z.string().min(1).default("workspaces"),
     max_attempts: z.int().min(1).max(10).default(3),
+    // Milestone 3 (ADR 0012). base_url is the openai_compat endpoint; price
+    // prices a model the Python table does not know; response_schema is the
+    // JSON Schema the final answer must match. API keys are never accepted.
+    base_url: z.string().default(""),
+    retry_attempts: z.int().min(1).max(10).default(3),
+    price: z
+      .strictObject({ input_per_million: Decimal, output_per_million: Decimal })
+      .nullable()
+      .default(null),
+    response_schema: z.record(z.string(), z.unknown()).nullable().default(null),
   })
   .meta({ title: "CreateRunRequest" });
 export type CreateRunRequest = z.output<typeof CreateRunRequest>;

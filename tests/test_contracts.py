@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import jsonschema
 import pytest
@@ -95,3 +96,29 @@ def test_every_field_the_client_reads_is_required_by_the_api() -> None:
 def test_the_api_schemas_are_where_the_client_expects() -> None:
     api_dir = Path(contracts.SCHEMAS_DIR) / "api"
     assert {f"{name}.json" for name in READS} <= {path.name for path in api_dir.glob("*.json")}
+
+
+def test_model_responded_events_match_their_schema(store: Store, settings: Settings) -> None:
+    from conductor.events import EventType
+    from conductor.loop import start_run
+    from conductor.models.fake import FakeProvider
+    from conductor.tools.executor import LocalExecutor
+
+    state = start_run(
+        store=store,
+        provider=FakeProvider(),
+        executor=LocalExecutor(),
+        task="Create hello.txt",
+        settings=settings,
+    )
+    assert state.run_id is not None
+    responded = [
+        event
+        for event in store.load_events(UUID(state.run_id))
+        if event.type is EventType.MODEL_RESPONDED
+    ]
+    assert responded
+    for event in responded:
+        _validate("events/model_responded.json", event.payload)
+        assert event.payload["attempts"] == 1
+        assert event.payload["repaired"] is False

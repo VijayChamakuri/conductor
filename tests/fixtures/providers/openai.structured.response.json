@@ -1,0 +1,13 @@
+{
+  "id": "chatcmpl-fixture-2",
+  "object": "chat.completion",
+  "model": "MODEL_O",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {"role": "assistant", "content": "{\"ok\": true, \"note\": \"done\"}"}
+    }
+  ],
+  "usage": {"prompt_tokens": 95, "completion_tokens": 9, "total_tokens": 104}
+}

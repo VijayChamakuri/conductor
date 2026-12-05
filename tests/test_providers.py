@@ -184,4 +184,22 @@ def test_build_provider_requires_a_key_and_accepts_fake(settings: Settings) -> N
     with pytest.raises(ConfigError):
         build_provider(settings, provider="anthropic")
     provider = build_provider(settings, provider="fake")
-    assert isinstance(provider, FakeProvider)
+    assert getattr(provider, "candidates", None) == (("fake", "fake-model"),)
+    assert (
+        provider.complete(
+            ModelRequest(
+                provider="fake",
+                model="fake-model",
+                system="s",
+                messages=(Message(role="user", content="t"),),
+                tools=(),
+                temperature=0,
+                max_output_tokens=16,
+                thinking="disabled",
+                effort="low",
+            )
+        )
+        .tool_calls[0]
+        .name
+        == "file"
+    )

@@ -29,8 +29,8 @@ from types import FrameType
 from conductor import runqueue
 from conductor.config import Settings
 from conductor.loop import LoopHooks
-from conductor.session import drive_run
-from conductor.store import Store
+from conductor.session import RunNotStarted, drive_run
+from conductor.store import RunNotFound, Store
 from conductor.tools.executor import ToolExecutor
 
 DEFAULT_LEASE_SECONDS = 30.0
@@ -133,6 +133,18 @@ class Worker:
             state = drive_run(
                 self.store, job.run_id, self.settings, hooks=hooks, executor=self._executor
             )
+        except (RunNotFound, RunNotStarted) as exc:
+            # No other worker can do better with a run that is missing or has
+            # no RunStarted. Retrying would only burn the attempts.
+            done.set()
+            error = f"{type(exc).__name__}: {exc}"[:2000]
+            failed = runqueue.fail(self.store, job.job_id, owner, error)
+            outcome = "failed" if failed else None
+            self._say(
+                f"{owner}: job {job.job_id} cannot run ({error}); now {outcome or 'not ours'}"
+            )
+            self._record(job.job_id, outcome or "lost")
+            return
         except Exception as exc:
             done.set()
             error = f"{type(exc).__name__}: {exc}"[:2000]

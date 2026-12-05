@@ -26,7 +26,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from conductor.budget import budget_block_reason
+from conductor.budget import budget_block_reason, projected_block_reason, worst_case
 from conductor.chaos import maybe_chaos
 from conductor.config import Settings
 from conductor.events import Event, EventType, tool_idempotency_key
@@ -35,7 +35,7 @@ from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError
 from conductor.models.router import CachingProvider, request_cache_key
 from conductor.otel import span
-from conductor.pricing import estimate_cost_usd
+from conductor.pricing import PriceUnknown, estimate_cost_usd, override_price
 from conductor.prompts import SYSTEM_PROMPT
 from conductor.store import IdempotencyConflict, NewEvent, RunClosed, RunNotFound, Store
 from conductor.tools.base import ToolContext
@@ -127,6 +127,9 @@ def prepare_run(
                 "effort": settings.effort,
                 "cache_enabled": settings.cache_enabled,
                 "cache_salt": settings.cache_salt,
+                "base_url": settings.base_url,
+                "price": settings.price_payload(),
+                "response_schema": settings.response_schema,
             },
         ),
     )
@@ -244,6 +247,31 @@ def _drive(
                 _append_budget(store, run_id, state, reason)
                 return fold(store.load_events(run_id))
             request = _request_from_state(state, executor)
+            # Refuse a call that could cross a cap, before it is made. A cache
+            # hit costs nothing and is never refused.
+            if not (isinstance(cached, CachingProvider) and cached.would_hit(request)):
+                try:
+                    projected_tokens, projected_cost = worst_case(
+                        request, _candidates(cached, state), override_price(state.price)
+                    )
+                except PriceUnknown as exc:
+                    _append_failed(store, run_id, str(exc), "price_unknown")
+                    return fold(store.load_events(run_id))
+                reason = projected_block_reason(
+                    state, tokens=projected_tokens, cost_usd=projected_cost
+                )
+                if reason is not None:
+                    _append_budget(
+                        store,
+                        run_id,
+                        state,
+                        reason,
+                        projection={
+                            "tokens": projected_tokens,
+                            "cost_usd": str(projected_cost),
+                        },
+                    )
+                    return fold(store.load_events(run_id))
             started = clock.monotonic()
             try:
                 with span("conductor.model") as current:
@@ -255,6 +283,7 @@ def _drive(
                             response.model or state.model or "",
                             response.input_tokens,
                             response.output_tokens,
+                            override=override_price(state.price),
                         )
                         current.set_attribute("conductor.provider", answered)
                         current.set_attribute("conductor.model", response.model)
@@ -264,10 +293,7 @@ def _drive(
                         if response.fallback_from:
                             current.set_attribute("conductor.fallback_from", response.fallback_from)
             except ProviderError as exc:
-                store.append(
-                    run_id,
-                    NewEvent(type=EventType.RUN_FAILED, payload={"error": str(exc)}),
-                )
+                _append_failed(store, run_id, str(exc), exc.error_type, attempts=exc.attempts)
                 return fold(store.load_events(run_id))
             duration_ms = _elapsed_ms(clock, started)
             # The provider has returned and the cache row is committed. The
@@ -305,7 +331,30 @@ def _request_from_state(state: RunState, executor: ToolExecutor) -> ModelRequest
         thinking=state.thinking,
         effort=state.effort,
         cache_salt=state.cache_salt,
+        response_schema=state.response_schema,
+        base_url=state.base_url,
     )
+
+
+def _candidates(provider: ModelProvider, state: RunState) -> tuple[tuple[str, str], ...]:
+    found = getattr(provider, "candidates", None)
+    if found:
+        return tuple(found)
+    return ((state.provider or "", state.model or ""),)
+
+
+def _append_failed(
+    store: Store,
+    run_id: UUID,
+    error: str,
+    error_type: str,
+    *,
+    attempts: int | None = None,
+) -> None:
+    payload: dict[str, object] = {"error": error, "error_type": error_type}
+    if attempts is not None:
+        payload["attempts"] = attempts
+    store.append(run_id, NewEvent(type=EventType.RUN_FAILED, payload=payload))
 
 
 def _model_events(
@@ -318,6 +367,8 @@ def _model_events(
     requested = state.provider or response.provider
     answered = response.provider or requested
     model = state.model or response.model
+    override = override_price(state.price)
+    answered_model = response.model or model
     if response.cached:
         billed_in = 0
         billed_out = 0
@@ -325,11 +376,13 @@ def _model_events(
     else:
         billed_in = response.input_tokens
         billed_out = response.output_tokens
-        cost = estimate_cost_usd(answered, model, billed_in, billed_out)
+        cost = estimate_cost_usd(answered, answered_model, billed_in, billed_out, override=override)
     # `model_*` is the cost of the provider call that produced this response,
     # including when this step is replaying that call from the cache. The
     # billed fields stay zero on a hit so a rerun does not spend the cap.
-    model_cost = estimate_cost_usd(answered, model, response.input_tokens, response.output_tokens)
+    model_cost = estimate_cost_usd(
+        answered, answered_model, response.input_tokens, response.output_tokens, override=override
+    )
     usage = {
         "input_tokens": billed_in,
         "output_tokens": billed_out,
@@ -367,6 +420,8 @@ def _model_events(
                 "cached": response.cached,
                 "duration_ms": duration_ms,
                 "stop_reason": response.stop_reason,
+                "attempts": response.attempts,
+                "repaired": response.repaired,
             },
         ),
     ]
@@ -452,24 +507,29 @@ def _apply_tool(
         hooks.after_events(events)
 
 
-def _append_budget(store: Store, run_id: UUID, state: RunState, reason: str) -> None:
+def _append_budget(
+    store: Store,
+    run_id: UUID,
+    state: RunState,
+    reason: str,
+    *,
+    projection: dict[str, object] | None = None,
+) -> None:
     usage = state.usage
-    store.append(
-        run_id,
-        NewEvent(
-            type=EventType.BUDGET_EXCEEDED,
-            payload={
-                "reason": reason,
-                "usage": {
-                    "input_tokens": usage.input_tokens,
-                    "output_tokens": usage.output_tokens,
-                    "estimated_cost_usd": str(usage.estimated_cost_usd),
-                    "active_ms": usage.active_ms,
-                    "model_calls": usage.model_calls,
-                },
-            },
-        ),
-    )
+    payload: dict[str, object] = {
+        "reason": reason,
+        "usage": {
+            "input_tokens": usage.input_tokens,
+            "output_tokens": usage.output_tokens,
+            "estimated_cost_usd": str(usage.estimated_cost_usd),
+            "active_ms": usage.active_ms,
+            "model_calls": usage.model_calls,
+        },
+    }
+    if projection is not None:
+        # The worst case of the call that was refused, not spending that happened.
+        payload["projected"] = projection
+    store.append(run_id, NewEvent(type=EventType.BUDGET_EXCEEDED, payload=payload))
 
 
 def _elapsed_ms(clock: Clock, started: float) -> int:

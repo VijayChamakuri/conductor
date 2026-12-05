@@ -1,0 +1,17 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          {"text": "Listing files."},
+          {"functionCall": {"name": "shell", "args": {"command": "ls"}}, "thoughtSignature": "c2lnLWZpeHR1cmU="}
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": {"promptTokenCount": 105, "candidatesTokenCount": 15, "thoughtsTokenCount": 5, "totalTokenCount": 125},
+  "modelVersion": "MODEL_G"
+}

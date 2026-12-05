@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import shlex
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -55,6 +56,7 @@ def with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:
         cache_salt=str(config.get("cache_salt") or ""),
         fallback=str(config.get("fallback") or ""),
         mcp_command=str(config.get("mcp_command") or ""),
+        retry_attempts=int(config.get("retry_attempts") or settings.retry_attempts),
     )
 
 
@@ -68,10 +70,15 @@ def settings_for_run(store: Store, run_id: UUID, base: Settings) -> tuple[Settin
     if state.status == "idle":
         raise RunNotStarted(f"run {run_id} has no RunStarted event")
     resumed = with_saved_run(base, header)
+    price = state.price or {}
     resumed = replace(
         resumed,
         provider=state.provider or resumed.provider,
         model=state.model or resumed.model,
+        base_url=state.base_url or resumed.base_url,
+        price_in=Decimal(price["input_per_million"]) if price else resumed.price_in,
+        price_out=Decimal(price["output_per_million"]) if price else resumed.price_out,
+        response_schema=state.response_schema,
     )
     return resumed, state
 

@@ -10,7 +10,20 @@ docker compose --profile observe up -d --wait
 OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 docker compose --profile observe --profile api up -d --wait
 ~~~
 
-In a separate terminal, run a worker. Host workers use the Collector's published
+For a one-terminal local run, start the same persistent profile and give the
+process the loopback OTLP endpoint.
+
+~~~zsh
+docker compose --profile observe up -d --wait
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 uv run conductor run --direct --provider fake --model fake-model "Create hello.txt"
+open http://127.0.0.1:3001/d/conductor/conductor-observability
+~~~
+
+For that direct run, search Tempo in Grafana Explore with
+`{ name = "conductor.run" }`. The dashboard's recent traces panel searches
+for API-submitted runs.
+
+For an API-submitted run, start a worker in a separate terminal. Host workers use the Collector's published
 HTTP port. Port 4317 also accepts OTLP gRPC from other clients.
 
 ~~~zsh

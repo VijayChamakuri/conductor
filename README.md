@@ -427,7 +427,7 @@ Done:
 - One fallback provider, recorded on `ModelResponded` as `fallback_from`. See [ADR 0005](docs/adr/0005-pluggable-providers.md).
 - Optional distributed tracing and metrics with Tempo, Prometheus, and a provisioned Grafana dashboard. Run diffs in the viewer and CLI. See [ADR 0014](docs/adr/0014-observability.md).
 - Eval suites beyond the original 20: `tau` (tool tasks checked by JSON database state) and `triage` (label, relevant file, minimal repro). They are not in the default gate. See [ADR 0010](docs/adr/0010-eval-suites-and-jobs.md).
-- A SWE-bench Lite harness for 10 pinned instances, a local fixture grader, and `conductor swebench estimate` (a dollar ceiling, not a measured score). Upstream images are linux/amd64.
+- Local SWE-bench Lite prediction generation on 20 seeded instances and official x86 grading in GitHub Actions. Full-model results are pending. See the [run guide](docs/swebench.md) and [generated benchmark](docs/benchmarks.md).
 - A `search` tool: BM25 plus a local hash embedding in pgvector. recall@5 on the labeled set is in [BENCHMARKS.md](BENCHMARKS.md).
 - `eval_jobs` rows a Python claim takes with `FOR UPDATE SKIP LOCKED`. Not yet moved onto the run queue (ADR 0011).
 - A TypeScript API and orchestrator in `api/`: runs, cancel, resume, and a lease sweep over a `run_jobs` queue in Postgres. `conductor worker` claims jobs with `FOR UPDATE SKIP LOCKED`. The CLI goes through the API; `--direct` keeps the in-process path.

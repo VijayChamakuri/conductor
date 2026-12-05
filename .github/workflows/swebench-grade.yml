@@ -1,0 +1,41 @@
+name: SWE-bench Lite grading
+
+on:
+  workflow_dispatch:
+    inputs:
+      predictions:
+        description: Repository path to one seed's predictions.jsonl
+        required: true
+        type: string
+  # One pre-merge wiring smoke. Manual dispatch is available after merge.
+  push:
+    branches: [m6-swebench]
+    paths: [evals/swebench/smoke/seed-1/predictions.jsonl]
+
+permissions:
+  contents: read
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install Conductor and the official harness
+        run: uv sync --no-dev --extra swebench --frozen
+      - name: Grade predictions using the pinned Lite revision
+        env:
+          PREDICTIONS: ${{ inputs.predictions || 'evals/swebench/smoke/seed-1/predictions.jsonl' }}
+        run: uv run --no-sync --with swebench==4.1.0 python scripts/swebench-grade.py "$PREDICTIONS" "$RUNNER_TEMP/swebench-report"
+      - name: Upload harness reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swebench-report
+          path: ${{ runner.temp }}/swebench-report/
+          if-no-files-found: warn

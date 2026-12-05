@@ -1,79 +1,79 @@
-"""Upper bound for a real Claude Haiku run of the pinned subset.
-
-This does not call a model. Input size is len(text)/4, which is a rough
-character estimate, not a tokenizer count. Output is the product of the
-default step cap and the default output-token cap: every step emits the
-maximum. The dollar figure uses pricing.py list prices for
-claude-haiku-5-5. It is a ceiling to approve before spending, not a bill
-and not a measured eval.
-"""
+"""Plan a campaign without contacting a model."""
 
 from __future__ import annotations
 
-import math
 from decimal import Decimal
+from typing import Any
 
-from conductor.config import Settings
-from conductor.pricing import estimate_cost_usd
-from conductor.prompts import SYSTEM_PROMPT
-from conductor.retrieval.tool import SEARCH_PARAMETERS
-from conductor.swebench.subset import SUBSET_SIZE, load_pinned
-from conductor.tools.executor import LocalExecutor
+from conductor.models.quota import GEMINI_FLASH_LITE, Quota
+from conductor.swebench.subset import SUBSET_SIZE
 
-_MODEL = "claude-haiku-5-5"
-_PROVIDER = "anthropic"
+HAIKU = "claude-haiku-5-5"
+MODELS = {"anthropic": HAIKU, "gemini": GEMINI_FLASH_LITE}
+TRIAL_SEEDS = (1, 2, 3)
+RUN_CAP = Decimal("0.05")
+HAIKU_EVAL_CAP = Decimal("3.00")
+STEPS = 8
+RETRIES = 3
+DEFAULT_QUOTA = Quota()
 
 
-def estimate_subset() -> dict[str, object]:
-    pinned = load_pinned()
-    if len(pinned) != SUBSET_SIZE:
-        raise ValueError(f"expected {SUBSET_SIZE} pinned instances, found {len(pinned)}")
-    settings = Settings.from_env({})
-    schema_chars = len(str(LocalExecutor().specs())) + len(str(SEARCH_PARAMETERS))
-    base_chars = len(SYSTEM_PROMPT) + schema_chars
-    calls = settings.max_steps
-    per_instance = []
-    total_in = 0
-    total_out = calls * settings.max_output_tokens * len(pinned)
-    for item in pinned:
-        per_call = math.ceil((base_chars + item.problem_chars) / 4)
-        total_in += per_call * calls
-        per_instance.append(
-            {
-                "instance_id": item.instance_id,
-                "problem_chars": item.problem_chars,
-                "input_tokens_ceiling": per_call * calls,
-                "output_tokens_ceiling": calls * settings.max_output_tokens,
-            }
-        )
-    cost = estimate_cost_usd(_PROVIDER, _MODEL, total_in, total_out)
+def estimate_subset(
+    provider: str = "anthropic",
+    *,
+    instances: int = SUBSET_SIZE,
+    seeds: int = len(TRIAL_SEEDS),
+    steps: int = STEPS,
+    retries: int = RETRIES,
+    quota: Quota = DEFAULT_QUOTA,
+) -> dict[str, Any]:
+    if provider not in MODELS:
+        raise ValueError("SWE-bench supports the pinned Gemini and Haiku models")
+    if not 1 <= instances <= SUBSET_SIZE or not 1 <= seeds <= len(TRIAL_SEEDS):
+        raise ValueError(f"choose 1-{SUBSET_SIZE} instances and 1-{len(TRIAL_SEEDS)} seeds")
+    if not 1 <= steps <= STEPS or not 1 <= retries <= RETRIES:
+        raise ValueError(f"choose 1-{STEPS} model turns and 1-{RETRIES} tries per turn")
+    cap = RUN_CAP if provider == "anthropic" else Decimal(0)
+    ceiling = instances * seeds * cap
     return {
-        "model": _MODEL,
-        "provider": _PROVIDER,
-        "instances": len(pinned),
-        "max_steps": calls,
-        "max_output_tokens": settings.max_output_tokens,
-        "input_tokens_ceiling": total_in,
-        "output_tokens_ceiling": total_out,
-        "usd_ceiling": f"{cost:.8f}",
-        "usd_ceiling_decimal": cost,
-        "per_instance": per_instance,
-        "note": (
-            "Upper bound, not a measurement. Each of max_steps calls is assumed "
-            "to send the problem once (chars/4) and to emit the full output cap."
-        ),
+        "provider": provider,
+        "model": MODELS[provider],
+        "instances": instances,
+        "seeds": seeds,
+        "max_steps": steps,
+        "retry_attempts": retries,
+        "requests_per_attempt": steps * retries,
+        "projected_requests": steps * retries * instances * seeds,
+        "rpd": quota.rpd,
+        "usd_ceiling": f"{ceiling:.8f}",
+        "usd_ceiling_decimal": ceiling,
     }
 
 
-def format_estimate(payload: dict[str, object]) -> str:
-    cost = payload["usd_ceiling_decimal"]
-    assert isinstance(cost, Decimal)
+def check_cap(plan: dict[str, Any], cap: Decimal) -> None:
+    if not cap.is_finite() or cap < 0 or cap > HAIKU_EVAL_CAP:
+        raise ValueError("whole-eval cap must be between $0 and $3.00")
+    if plan["usd_ceiling_decimal"] > cap:
+        raise ValueError(
+            f"projected ceiling ${plan['usd_ceiling_decimal']:.2f} "
+            f"exceeds whole-eval cap ${cap:.2f}"
+        )
+
+
+def format_estimate(plan: dict[str, Any]) -> str:
     lines = [
-        f"SWE-bench Lite subset estimate ({payload['instances']} instances)",
-        f"model {_MODEL} steps {payload['max_steps']} output cap {payload['max_output_tokens']}",
-        f"input tokens ceiling {payload['input_tokens_ceiling']}",
-        f"output tokens ceiling {payload['output_tokens_ceiling']}",
-        f"USD ceiling {cost:.8f}",
-        str(payload["note"]),
+        f"SWE-bench Lite estimate · {plan['instances']} instances x {plan['seeds']} seeds",
+        f"model {plan['provider']}:{plan['model']}",
+        f"USD ceiling {plan['usd_ceiling_decimal']:.8f}",
     ]
+    if plan["provider"] == "gemini":
+        lines.append(
+            f"projected requests: {plan['requests_per_attempt']} per attempt x "
+            f"{plan['instances']} instances x {plan['seeds']} seeds = "
+            f"{plan['projected_requests']} / {plan['rpd']} RPD"
+        )
+        if plan["projected_requests"] > plan["rpd"]:
+            lines.append("Warning: the request ceiling exceeds one day of quota.")
+    else:
+        lines.append(f"Each attempt has a hard ${RUN_CAP:.2f} reservation limit.")
     return "\n".join(lines)

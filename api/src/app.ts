@@ -3,6 +3,7 @@
  * decides a job transition on its own.
  *
  *   POST /runs              create a run, its RunStarted event, and a queued job
+ *                           (400 for a model without a price, ADR 0012)
  *   GET  /runs              recent runs with their latest job state
  *   GET  /runs/:id          the run, its latest job, and every event
  *   POST /runs/:id/cancel   append RunFailed and cancel the live job
@@ -14,6 +15,8 @@ import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
 import type { z } from "zod";
 
 import type { Pool } from "./db.js";
+import { loadPricing, type Pricing } from "./defaults.js";
+import { priceProblem } from "./pricing.js";
 import { Conflict, NotFound, cancelRun, createRun, getRun, listRuns, resumeRun } from "./runs.js";
 import {
   CancelResponse,
@@ -29,10 +32,16 @@ import {
 export interface AppOptions {
   pool: Pool;
   systemPrompt: string;
+  pricing?: Pricing;
   logger?: boolean;
 }
 
-export function buildApp({ pool, systemPrompt, logger = false }: AppOptions): FastifyInstance {
+export function buildApp({
+  pool,
+  systemPrompt,
+  pricing = loadPricing(),
+  logger = false,
+}: AppOptions): FastifyInstance {
   const app = Fastify({ logger, bodyLimit: 1_048_576 });
 
   app.setErrorHandler(async (err, _request, reply) => {
@@ -67,6 +76,15 @@ export function buildApp({ pool, systemPrompt, logger = false }: AppOptions): Fa
     const spec = parse(CreateRunRequest, request.body ?? {}, reply);
     if (!spec) {
       return reply;
+    }
+    let problem: string | null;
+    try {
+      problem = priceProblem(spec, pricing);
+    } catch (err) {
+      problem = err instanceof Error ? err.message : String(err);
+    }
+    if (problem !== null) {
+      return reply.code(400).send({ error: problem });
     }
     const created = await createRun(pool, spec, systemPrompt);
     return reply

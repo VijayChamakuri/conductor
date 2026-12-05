@@ -64,6 +64,14 @@ export const CreateRunRequest = z
       .nullable()
       .default(null),
     response_schema: z.record(z.string(), z.unknown()).nullable().default(null),
+    // Milestone 4 (ADR 0013): the sandbox the worker builds for this run.
+    sandbox_runtime: z.enum(["docker", "gvisor"]).default("docker"),
+    allow_hosts: z
+      .array(z.string().regex(/^(\*\.)?[a-z0-9.-]+$/, "must be a lower-case hostname"))
+      .max(50)
+      .default([]),
+    sandbox_timeout: z.number().min(1).max(600).default(60),
+    sandbox_browser: z.boolean().default(false),
   })
   .meta({ title: "CreateRunRequest" });
 export type CreateRunRequest = z.output<typeof CreateRunRequest>;

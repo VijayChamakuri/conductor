@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rehearse the 90-second demo. The default provider is fake: no key, no charge.
+# Rehearse the 2-minute demo. The default provider is fake: no key, no charge.
 # The Anthropic path is opt-in and refuses to start when the key is unset.
 #
 #   scripts/demo.sh
@@ -36,8 +36,10 @@ if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
   echo "Docker is not reachable. Start it, then run this script again."
   exit 1
 fi
-if ! pg_isready -q -h 127.0.0.1 -p 5432; then
-  echo "Postgres is not accepting connections on 127.0.0.1 port 5432."
+# Postgres runs in compose. Do not call a host pg_isready: a Mac with Docker
+# Desktop and no Homebrew does not have that binary.
+if ! docker compose exec -T postgres pg_isready -q -U conductor -d conductor; then
+  echo "Postgres is not accepting connections in the compose service."
   echo "docker compose up -d --wait"
   exit 1
 fi
@@ -55,7 +57,6 @@ if [ -z "$run_id" ]; then
   echo "the run did not print a run_id"
   exit 1
 fi
-uv run conductor show "$run_id"
 if [ "$PROVIDER" = "fake" ]; then
   python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); data=p.read_bytes(); assert data==b"hello from conductor\n", data' "workspaces/${run_id}/hello.txt"
 fi
@@ -80,6 +81,8 @@ if [ "$crash_code" -eq 3 ]; then
     fi
     python3 -c 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); data=p.read_bytes(); assert data==b"hello from conductor\n", data' "workspaces/${crash_id}/hello.txt"
   fi
+  # Resume already printed the log. Show it once more so the single file
+  # write is the thing on screen, not the resume command's own transcript.
   uv run conductor show "$crash_id"
 elif [ "$crash_code" -eq 0 ]; then
   echo "The model finished without a committed tool observation, so there was nothing to resume."

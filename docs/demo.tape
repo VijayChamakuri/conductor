@@ -1,4 +1,4 @@
-# Rehearsal tape for the 90-second demo. Fake provider, no API key.
+# Rehearsal tape for the demo. Fake provider, no API key.
 # Render locally: vhs docs/demo.tape
 # Postgres and the conductor-sandbox:local image must already be up.
 

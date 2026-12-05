@@ -1,6 +1,10 @@
-# 90-second demo
+# 2-minute demo
 
-Record this on a Mac, in a terminal, from a checkout that already has Postgres and the sandbox image. The script below is what to type and what to say. [scripts/demo.sh](../scripts/demo.sh) runs the same sequence with the fake provider so you can rehearse without spending anything. `scripts/demo.sh anthropic` uses Claude Haiku 5.5 and does spend a few calls.
+The recorded take is 1 minute 51 seconds:
+
+https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55
+
+Record this on a Mac, in a terminal, from a checkout that already has the sandbox image. Postgres is the Docker Compose service. You do not need a Postgres client on the host. The beats below are the script that was read. [scripts/demo.sh](../scripts/demo.sh) runs the same sequence with the fake provider. It does not run `show` after the first `run`, because that command already printed the log. The recording does run that `show`. `scripts/demo.sh anthropic` uses Claude Haiku 5.5 and does spend a few calls.
 
 Before you hit record:
 
@@ -60,7 +64,7 @@ uv run conductor show RUN_ID
 
 Say: "Resume is a new process. It folds the log and continues. There is still one file write. It does not do that work again. The only new step is the final answer."
 
-A crash before the observation is different: that one tool can run again, because its result was never committed. This demo does not show that case. The cache case, a kill after the model answered and before the event was appended, is also real and also not in these 90 seconds.
+A crash before the observation is different: that one tool can run again, because its result was never committed. This demo does not show that case. The cache case, a kill after the model answered and before the event was appended, is also real and is not in this demo.
 
 ## 0:62–0:75
 
@@ -83,11 +87,11 @@ uv run conductor eval report EVAL_JSON
 
 Say: "A checker reads the workspace. It does not ask a model whether the task passed. CI runs all 20 tasks this way, in Docker, and fails the pull request if a task that used to pass stops passing. The Anthropic measurement, 20 out of 20 at about a cent, is in BENCHMARKS.md. k equals 3 is planned. It has not been run."
 
-`EVAL_JSON` is the `json:` path the eval printed.
+`EVAL_JSON` is the `json:` path the eval printed. The section clocks above are the script that was read. The recording runs longer than those clocks and ends at 1:51.
 
 ## Terminal GIF
 
-[demo.tape](demo.tape) is a [VHS](https://github.com/charmbracelet/vhs) tape of the same commands. It is not rendered in this repository.
+[demo.tape](demo.tape) is a [VHS](https://github.com/charmbracelet/vhs) tape of the same commands. It is not rendered in this repository. The recording above is the one to watch.
 
 ```zsh
 brew install vhs

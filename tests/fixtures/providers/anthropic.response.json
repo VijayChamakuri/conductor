@@ -1,0 +1,12 @@
+{
+  "id": "msg_fixture_1",
+  "type": "message",
+  "role": "assistant",
+  "model": "MODEL_A",
+  "stop_reason": "tool_use",
+  "content": [
+    {"type": "text", "text": "Listing files."},
+    {"type": "tool_use", "id": "toolu_fixture_1", "name": "shell", "input": {"command": "ls"}}
+  ],
+  "usage": {"input_tokens": 120, "output_tokens": 18, "cache_read_input_tokens": 0}
+}

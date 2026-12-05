@@ -1,0 +1,67 @@
+{
+  "model": "MODEL_A",
+  "max_tokens": 256,
+  "system": "You are a test.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Create hello.txt"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "call_1",
+          "name": "file",
+          "input": {
+            "operation": "write",
+            "path": "hello.txt",
+            "content": "hi\n"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "call_1",
+          "content": "wrote hello.txt (3 bytes)"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "structured_output",
+      "description": "Give your final answer by calling this tool. Its input is the answer.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "tool_choice": {
+    "type": "tool",
+    "name": "structured_output"
+  },
+  "thinking": {
+    "type": "disabled"
+  },
+  "output_config": {
+    "effort": "low"
+  }
+}

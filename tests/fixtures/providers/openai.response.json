@@ -1,0 +1,23 @@
+{
+  "id": "chatcmpl-fixture-1",
+  "object": "chat.completion",
+  "model": "MODEL_O",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "tool_calls",
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_fixture_1",
+            "type": "function",
+            "function": {"name": "shell", "arguments": "{\"command\": \"ls\"}"}
+          }
+        ]
+      }
+    }
+  ],
+  "usage": {"prompt_tokens": 110, "completion_tokens": 16, "total_tokens": 126}
+}

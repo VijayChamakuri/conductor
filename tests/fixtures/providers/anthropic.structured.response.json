@@ -1,0 +1,11 @@
+{
+  "id": "msg_fixture_2",
+  "type": "message",
+  "role": "assistant",
+  "model": "MODEL_A",
+  "stop_reason": "tool_use",
+  "content": [
+    {"type": "tool_use", "id": "toolu_fixture_2", "name": "structured_output", "input": {"ok": true, "note": "done"}}
+  ],
+  "usage": {"input_tokens": 90, "output_tokens": 12}
+}

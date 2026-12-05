@@ -16,6 +16,7 @@ from uuid import UUID
 
 import pytest
 
+from conductor.config import Settings
 from conductor.db import connect
 from conductor.events import Event, EventType
 from conductor.fold import fold, replay
@@ -348,11 +349,16 @@ def test_dollar_cap_records_the_response_and_skips_the_tool(store: Store, settin
             ScriptStep(answer="hi"),
         )
     )
+    # The worst case of the first call (request bytes plus max_output_tokens
+    # at Haiku rates) is about $0.0008, under the cap, so the call is made.
+    # The scripted response reports more input tokens than the request has
+    # bytes, which no honest provider does; that is how this test gets a
+    # recorded response over the cap.
     priced = replace(
         settings,
         provider="anthropic",
         model="claude-haiku-5-5",
-        max_dollars=Decimal("0.0000001"),
+        max_dollars=Decimal("0.001"),
     )
     executor = CountingExecutor()
     state = start_run(
@@ -367,6 +373,44 @@ def test_dollar_cap_records_the_response_and_skips_the_tool(store: Store, settin
     assert executor.calls == []
     assert provider.calls == 1
     assert state.usage.estimated_cost_usd > priced.max_dollars
+
+
+def test_a_call_that_could_cross_the_dollar_cap_is_refused_before_it_is_made(
+    store: Store, settings: Settings
+) -> None:
+    provider = FakeProvider(script=_script())
+    state = start_run(
+        store=store,
+        provider=provider,
+        executor=CountingExecutor(),
+        task="Create hello.txt",
+        settings=replace(
+            settings, provider="anthropic", model="claude-haiku-5-5", max_dollars=Decimal("0.0005")
+        ),
+    )
+    assert state.status == "budget_exceeded"
+    assert state.budget_reason == "max_dollars"
+    assert provider.calls == 0
+    budget = store.load_events(UUID(str(state.run_id)))[-1]
+    assert budget.type is EventType.BUDGET_EXCEEDED
+    assert Decimal(budget.payload["projected"]["cost_usd"]) > Decimal("0.0005")
+    assert budget.payload["usage"]["estimated_cost_usd"] == "0"
+
+
+def test_an_unpriced_model_fails_the_run_before_any_call(store: Store, settings: Settings) -> None:
+    provider = FakeProvider(script=_script())
+    state = start_run(
+        store=store,
+        provider=provider,
+        executor=CountingExecutor(),
+        task="Create hello.txt",
+        settings=replace(settings, provider="openai", model="some-model"),
+    )
+    assert state.status == "failed"
+    assert provider.calls == 0
+    failed = store.load_events(UUID(str(state.run_id)))[-1]
+    assert failed.payload["error_type"] == "price_unknown"
+    assert "--price-in" in failed.payload["error"]
 
 
 def test_zero_dollar_cap_does_not_call_the_model(store: Store, settings) -> None:  # type: ignore[no-untyped-def]

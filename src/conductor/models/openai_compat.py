@@ -1,20 +1,33 @@
-"""One adapter for OpenAI-compatible chat completions endpoints.
+"""One adapter for OpenAI-style chat completions endpoints.
 
-OpenAI, Groq, Ollama, and Gemini's OpenAI-compat endpoint all speak this
-shape. Keeping them in one class is the point: adding a host is a base URL
-and a key, not a new agent loop. Tool arguments come back as a JSON string
-on some servers and as an object on others; both are accepted.
+`openai` is OpenAI itself. `openai_compat` is any server that speaks the
+same shape at a base URL you choose: a local vLLM or Ollama, Groq, or the
+checkpoint a later milestone trains and serves. Keeping them in one class is
+the point: adding a host is a base URL and a key, not a new agent loop.
+Tool arguments come back as a JSON string on some servers and as an object
+on others; both are accepted.
+
+The two dialects differ only where the APIs do. OpenAI takes
+`max_completion_tokens`; most compatible servers still read `max_tokens`.
+Structured output is `response_format: json_schema` on both. A compatible
+server that rejects that field (HTTP 400 or 422) is asked once more with the
+schema in the system prompt instead; the router validates either way.
 """
 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from typing import Any
 
 import httpx
 
 from conductor.messages import Message, ModelRequest, ModelResponse, ToolCall, ToolSpec
 from conductor.models.base import ProviderError
+from conductor.models.http import post_json
+from conductor.models.structured import schema_instruction
+
+DIALECTS = ("openai", "compat")
 
 
 class OpenAICompatProvider:
@@ -26,8 +39,12 @@ class OpenAICompatProvider:
         base_url: str,
         client: httpx.Client | None = None,
         timeout_seconds: float = 60.0,
+        dialect: str = "compat",
     ) -> None:
+        if dialect not in DIALECTS:
+            raise ValueError(f"dialect must be one of {DIALECTS}")
         self.provider_name = provider_name
+        self.dialect = dialect
         self._api_key = api_key
         self._owns_client = client is None
         self._client = client or httpx.Client(
@@ -43,42 +60,74 @@ class OpenAICompatProvider:
             self._client.close()
 
     def complete(self, request: ModelRequest) -> ModelResponse:
-        body = build_openai_body(request)
+        body = build_openai_body(request, dialect=self.dialect)
+        try:
+            payload = self._post(body)
+        except ProviderError as exc:
+            if not (
+                self.dialect == "compat" and "response_format" in body and exc.status in {400, 422}
+            ):
+                raise
+            # This server does not take json_schema. Say it in the prompt
+            # instead and let the router validate the answer.
+            payload = self._post(build_openai_body(request, dialect=self.dialect, prompted=True))
+            parsed = parse_openai_response(
+                payload, model=request.model, provider=self.provider_name
+            )
+            return replace(parsed, attempts=2)
+        return parse_openai_response(payload, model=request.model, provider=self.provider_name)
+
+    def _post(self, body: dict[str, Any]) -> dict[str, Any]:
         headers = {"content-type": "application/json"}
         if self._api_key:
             headers["authorization"] = f"Bearer {self._api_key}"
-        try:
-            response = self._client.post("/chat/completions", headers=headers, json=body)
-        except httpx.HTTPError as exc:
-            raise ProviderError(f"{self.provider_name} request failed: {exc}") from exc
-        if response.status_code >= 400:
-            detail = response.text[:500]
-            if self._api_key:
-                detail = detail.replace(self._api_key, "***")
-            raise ProviderError(f"{self.provider_name} HTTP {response.status_code}: {detail}")
-        try:
-            payload = response.json()
-        except ValueError as exc:
-            raise ProviderError(f"{self.provider_name} returned a non-JSON body") from exc
-        if not isinstance(payload, dict):
-            raise ProviderError(
-                f"{self.provider_name} returned a JSON value that was not an object"
-            )
-        return parse_openai_response(payload, model=request.model, provider=self.provider_name)
+        return post_json(
+            self._client,
+            "/chat/completions",
+            provider=self.provider_name,
+            headers=headers,
+            body=body,
+            secrets=(self._api_key,),
+        )
 
 
-def build_openai_body(request: ModelRequest) -> dict[str, Any]:
-    messages: list[dict[str, Any]] = [{"role": "system", "content": request.system}]
+def build_openai_body(
+    request: ModelRequest,
+    *,
+    dialect: str = "compat",
+    prompted: bool = False,
+) -> dict[str, Any]:
+    system = request.system
+    if request.response_schema is not None and prompted:
+        system = f"{system}\n\n{schema_instruction(request.response_schema)}"
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system}]
     for message in request.messages:
         messages.append(openai_message(message))
-    return {
+    body: dict[str, Any] = {
         "model": request.model,
         "temperature": request.temperature,
-        "max_tokens": request.max_output_tokens,
         "messages": messages,
-        "tools": [openai_tool(spec) for spec in request.tools],
         "stream": False,
     }
+    if dialect == "openai":
+        body["max_completion_tokens"] = request.max_output_tokens
+    else:
+        body["max_tokens"] = request.max_output_tokens
+    if request.tools:
+        body["tools"] = [openai_tool(spec) for spec in request.tools]
+    if request.response_schema is not None and not prompted:
+        body["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "final_answer",
+                "schema": request.response_schema,
+                # Strict mode requires every property to be required and
+                # additionalProperties false. Callers' schemas need not be;
+                # the router validates the answer either way.
+                "strict": False,
+            },
+        }
+    return body
 
 
 def openai_message(message: Message) -> dict[str, Any]:

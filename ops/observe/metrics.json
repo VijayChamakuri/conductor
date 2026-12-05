@@ -1,0 +1,15 @@
+{
+  "conductor_runs_total": ["status"],
+  "conductor_run_duration_seconds_bucket": ["le", "status"],
+  "conductor_step_duration_seconds_bucket": ["le", "status"],
+  "conductor_tokens_total": ["model", "provider"],
+  "conductor_cost_usd_total": ["model", "provider"],
+  "conductor_model_retries_total": ["model", "provider"],
+  "conductor_model_calls_total": ["model", "provider"],
+  "conductor_cache_hits_total": ["model", "provider"],
+  "conductor_queue_depth": [],
+  "conductor_lease_expirations_total": [],
+  "conductor_sandbox_start_seconds_bucket": ["le", "runtime", "warm"],
+  "conductor_spanmetrics_calls_total": ["status"],
+  "conductor_spanmetrics_duration_seconds_bucket": ["le", "status"]
+}

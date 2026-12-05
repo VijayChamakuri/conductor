@@ -285,7 +285,7 @@ class Store:
             try:
                 conn.execute(
                     "TRUNCATE run_jobs, events, llm_cache, runs, eval_jobs, code_chunks "
-                    "RESTART IDENTITY CASCADE"
+                    ", model_quota RESTART IDENTITY CASCADE"
                 )
             finally:
                 conn.execute("ALTER TABLE events ENABLE TRIGGER USER")

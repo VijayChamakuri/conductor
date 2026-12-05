@@ -20,6 +20,7 @@ from conductor.fold import RunState, fold
 from conductor.loop import LoopHooks, continue_run
 from conductor.mcp.executor import McpToolExecutor
 from conductor.mcp.stdio import McpStdioClient
+from conductor.models.base import ModelProvider
 from conductor.models.router import build_provider
 from conductor.retrieval.tool import SearchExecutor
 from conductor.sandbox.factory import build_executor
@@ -94,6 +95,7 @@ def drive_run(
     *,
     hooks: LoopHooks | None = None,
     executor: ToolExecutor | None = None,
+    provider: ModelProvider | None = None,
 ) -> RunState:
     """Continue a run until it stops, the hooks stop it, or it raises.
 
@@ -105,7 +107,7 @@ def drive_run(
     resumed, state = settings_for_run(store, run_id, base)
     if state.workspace:
         Path(state.workspace).mkdir(parents=True, exist_ok=True)
-    built = build_provider(resumed, provider=resumed.provider, model=resumed.model)
+    built = provider if provider is not None else build_provider(resumed)
     try:
         tools = executor if executor is not None else open_executor(resumed, store)
     except BaseException:

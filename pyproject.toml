@@ -18,6 +18,9 @@ dependencies = [
     "typer>=0.12",
 ]
 
+[project.optional-dependencies]
+swebench = ["pyarrow>=23"]
+
 [dependency-groups]
 dev = [
     "hypothesis>=6.100",
@@ -58,7 +61,7 @@ warn_unused_ignores = true
 exclude = ["evaldata/", "swebench/fixture_repo/", "retrieval/corpus/"]
 
 [[tool.mypy.overrides]]
-module = "jsonschema"
+module = ["jsonschema", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

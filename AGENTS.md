@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo on branch `m5-observability` (milestone 5).
+Checked against the repo on branch `m6-swebench` (Milestone 6 harness).
 
 ### Done
 
@@ -126,15 +126,21 @@ Checked against the repo on branch `m5-observability` (milestone 5).
 - Grafana provisions a run and step dashboard, Tempo search, and exemplar links. `scripts/grafana-screenshot.sh` captures the dashboard and trace from an isolated fake-provider demo.
 - The read-only viewer compares run logs at `/diff?a=RUN_A&b=RUN_B`. `conductor diff RUN_A RUN_B` compares the same steps and totals from the CLI.
 
+**Milestone 6, SWE-bench Lite harness.** [Run guide](docs/swebench.md), [generated results](docs/benchmarks.md).
+
+- The pinned test split contains 20 seeded instances. Local generation writes one official predictions JSONL per seed. The x86 GitHub Actions workflow grades those instances using the pinned dataset and official harness.
+- The Gemini benchmark uses shared RPM and TPM buckets and a persistent Pacific-day request counter. A daily limit defers the job until reset. Haiku requests reserve spend before dispatch.
+- The single-request Gemini wiring smoke has a recorded prediction and grading report. Both full benchmark campaigns are pending.
+
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
-- Provider request shapes are pinned by hand-written fixtures. No live call has been made in this repo's tests or CI; the `live` tests are opt-in and cost money.
+- Provider request shapes are pinned by hand-written fixtures. The test suite and CI use fixtures. The Milestone 6 smoke made one local Gemini request; CI graded its saved patch.
 - No price rows for OpenAI or Gemini models: every such run needs `--price-in` and `--price-out`.
 - The API has no authentication. It binds to localhost.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- No real SWE-bench score, no trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
+- Full SWE-bench benchmark scores are pending. No trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -197,7 +203,31 @@ npm run build
 npm run typecheck
 ```
 
-On macOS, `tests/test_docker.py::test_disk_fill_is_contained` fails because `mkfs.ext4` is Linux-only. CI runs it on Ubuntu. Every other test should pass locally.
+On macOS, `tests/test_docker.py::test_disk_fill_is_contained` skips because it requires Linux `mkfs.ext4` and a loop mount. CI runs it on Ubuntu.
+
+For the Milestone 4 sandbox and Milestone 5 observability:
+
+~~~zsh
+docker build -t conductor-sandbox:local docker
+docker build -t conductor-browser:local -f docker/browser.Dockerfile docker
+uv run pytest -m "not live" tests/test_sandbox_security.py tests/test_browser_tool.py
+docker compose --profile observe up -d --wait
+open http://127.0.0.1:3001/d/conductor/conductor-observability
+scripts/grafana-screenshot.sh
+uv run conductor diff RUN_A RUN_B
+~~~
+
+For Milestone 6, verify plans and rendering without any model calls:
+
+~~~zsh
+uv run conductor swebench estimate --provider gemini
+uv run conductor swebench estimate --provider anthropic --eval-max-dollars 3.00
+uv run --extra swebench python -m conductor.swebench.subset
+uv run python scripts/swebench-results.py
+~~~
+
+The [SWE-bench run guide](docs/swebench.md) gives the generation, x86 grading,
+and artifact download steps. Follow the standing cost rule before generating with Haiku.
 
 `uv run pytest` without `-m "not live"` also runs the `live` tests for any provider whose key is in your shell or `.env`. Each makes one real call (a fraction of a cent). That is a paid step: run it only on purpose.
 
@@ -210,7 +240,7 @@ In order. One PR each. Each needs Vijay's merge.
 3. **Router**: done (PR #10). OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
 4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
-6. **COSTS MONEY**: real SWE-bench Lite pass@1 with 95% CI over 3+ seeds.
+6. **SWE-bench Lite**: harness and Gemini wiring smoke done. Full Gemini and paid Haiku campaigns pending.
 7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.
 8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
 9. **Docs site, ADR cleanup, semver release, final resume numbers.**

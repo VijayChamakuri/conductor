@@ -1,0 +1,82 @@
+# SWE-bench Lite
+
+The [pinned sample](../src/conductor/swebench/pinned.json) comes from the
+`test` split of `princeton-nlp/SWE-bench_Lite` at the recorded revision.
+The selection uses Python's `random.Random(1).sample(sorted(ids), 20)`.
+The original ten instances are its prefix. The [generated table](benchmarks.md)
+updates when all three grading reports are present for a model.
+
+## Plan without model calls
+
+~~~zsh
+uv sync --all-groups --extra swebench
+uv run --extra swebench python -m conductor.swebench.subset
+uv run conductor swebench estimate --provider gemini
+uv run conductor swebench estimate --provider anthropic --eval-max-dollars 3.00
+~~~
+
+Gemini's request projection includes every allowed retry. Start with a
+free-tier project and put its key in the gitignored `.env`. Generation reads
+its provider keys from `.env`. Google applies quotas at the project level.
+The local defaults are configurable with `--rpm`, `--tpm`, and `--rpd`.
+[Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+
+The Haiku ceiling is the per-attempt cap times the number of attempts.
+Conductor reserves the maximum possible cost before each dispatch and retains
+that reservation for requests whose usage is unknown. The full Haiku run
+requires approval for the **$3.00** ceiling. The global eval default is unchanged.
+
+## Generate on the Mac
+
+Run these after review and the required spend approval. Use the same Postgres
+database, workspace root, and generation options to resume a campaign.
+
+~~~zsh
+docker compose up -d --wait
+docker build -t conductor-sandbox:local docker
+uv run --extra swebench conductor swebench generate --provider gemini --instances 20 --seeds 3 --eval-max-dollars 0 --wait --output-dir evals/swebench/gemini
+uv run --extra swebench conductor swebench generate --provider anthropic --instances 20 --seeds 3 --eval-max-dollars 3.00 --wait --output-dir evals/swebench/haiku
+~~~
+
+Workspace preparation checks out each exact base commit. Tools run in a Docker
+sandbox without network access. Each seed shuffles the same instances and
+starts an independent attempt and cache namespace. Gemini also receives the
+seed in its generation config. Haiku's adapter uses the seed for trial ordering
+and isolation. API results can vary between repetitions.
+
+The generator records the campaign, dates, request usage, and patch for each
+attempt. Calls that fail before reaching the API are excluded. A crash during
+dispatch leaves a conservative reservation and a request with unknown usage.
+Gemini costs use the free tier and a separate standard paid-tier equivalent
+from [Google's pricing table](https://ai.google.dev/gemini-api/docs/pricing).
+The quota limiter uses the UTF-8 request size as a conservative input-token
+bound. When the daily quota is exhausted, the job stays queued until the next
+Pacific midnight. With `--wait` the live command resumes automatically.
+Without it, the command exits with status 4 and can be rerun with the same
+arguments after reset.
+
+## Grade on x86
+
+After the workflow is on the default branch, commit and push the generated
+campaign files to the ref you will grade. Dispatch once for each seed and
+model. The workflow receives only the predictions path and uses GitHub's x86
+runner with the pinned official harness. Each upload includes the raw reports
+and the hash of the predictions it graded.
+
+~~~zsh
+gh workflow run swebench-grade.yml --ref BRANCH_NAME -f predictions=evals/swebench/gemini/seed-1/predictions.jsonl
+scripts/swebench-download.sh RUN_ID gemini/seed-1
+uv run python scripts/swebench-results.py
+~~~
+
+Repeat the dispatch and download for seeds 2 and 3 and for `haiku`. Commit
+the predictions, generation files, downloaded reports, and generated results.
+The reporting script checks the dataset revision, predictions hash, and
+instance IDs for every seed before producing a score. It bootstraps instances
+together with all of their seed results. An unresolved or empty patch counts
+as unsolved. A harness infrastructure error needs a fresh grading report.
+
+## Wiring smoke
+
+The saved single-request smoke produced a patch and was graded by the official
+harness. It is recorded separately from the full results. [Predictions](../evals/swebench/smoke/seed-1/predictions.jsonl) · [GitHub Actions run](https://github.com/VijayChamakuri/conductor/actions/runs/47512401820)

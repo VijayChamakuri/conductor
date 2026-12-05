@@ -29,6 +29,8 @@ from types import FrameType
 from conductor import runqueue
 from conductor.config import Settings
 from conductor.loop import LoopHooks
+from conductor.models.base import ModelProvider
+from conductor.models.quota import DailyQuotaExceeded
 from conductor.otel import job_parent
 from conductor.session import RunNotStarted, drive_run
 from conductor.store import RunNotFound, Store
@@ -115,7 +117,9 @@ class Worker:
                 continue
             self._handle(owner, job)
 
-    def _handle(self, owner: str, job: runqueue.Claim) -> None:
+    def _handle(
+        self, owner: str, job: runqueue.Claim, *, provider: ModelProvider | None = None
+    ) -> None:
         self._say(
             f"{owner}: claimed job {job.job_id} run {job.run_id} "
             f"attempt {job.attempts}/{job.max_attempts}"
@@ -133,8 +137,20 @@ class Worker:
         try:
             with job_parent(job.traceparent):
                 state = drive_run(
-                    self.store, job.run_id, self.settings, hooks=hooks, executor=self._executor
+                    self.store,
+                    job.run_id,
+                    self.settings,
+                    hooks=hooks,
+                    executor=self._executor,
+                    provider=provider,
                 )
+        except DailyQuotaExceeded as exc:
+            done.set()
+            paused = runqueue.defer(self.store, job.job_id, owner, exc.resume_at)
+            if paused:
+                self._say(f"job {job.job_id}: quota reset at {exc.resume_at.isoformat()}")
+            self._record(job.job_id, "deferred" if paused else "lost")
+            return
         except (RunNotFound, RunNotStarted) as exc:
             # No other worker can do better with a run that is missing or has
             # no RunStarted. Retrying would only burn the attempts.
@@ -178,6 +194,10 @@ class Worker:
             outcome = "lost"
         self._say(f"{owner}: job {job.job_id} {outcome} (run {state.status})")
         self._record(job.job_id, outcome)
+
+    def run_eval_job(self, job: runqueue.Claim, provider: ModelProvider) -> None:
+        """Drive an already claimed, scoped benchmark job with its metered model."""
+        self._handle(self.options.worker_id, job, provider=provider)
 
     def _heartbeat(
         self,

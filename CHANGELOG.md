@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A cached Postgres connection that dies mid-use (Docker Desktop's port proxy, or `pg_terminate_backend`) is discarded. Reads are retried. An append is retried only when an idempotency key makes a duplicate a no-op. Other writes are not retried. `eval run` names the task and attempt instead of printing only `consuming input failed`.
+- The first connection of a process, including `store.migrate()`, retries a dropped handshake. Five attempts, backoff from 0.1s to just under 1s. The advisory lock and the viewer use the same policy. A handshake did not run a statement, so the retry cannot duplicate a write.
 - An OTLP collector that is not listening no longer retries on the run thread. One warning per process, then traces are dropped. The event log is unchanged.
 
 ## [0.1.0] - 2026-12-05

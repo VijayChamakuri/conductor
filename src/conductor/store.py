@@ -5,13 +5,14 @@ query exhausts Docker Desktop's port proxy long before Postgres itself is
 unhappy. psycopg connections are not shared across threads, so each thread
 owns the one it opened.
 
-Docker Desktop's port proxy can also drop a connection that is already open
-while Postgres stays up. The cached connection then looks idle until the
-next statement. A closed or broken connection is discarded. A statement
-that raises OperationalError discards it too. Reads are retried. An append
-is retried only when an idempotency key makes a duplicate insert a no-op.
-Other writes are not retried: the failed call raises, and the next call
-opens a new connection.
+Docker Desktop's port proxy can also drop a connection that is already open,
+or a brand-new handshake, while Postgres stays up. The handshake retry lives
+in `db.connect` (migrations, the advisory lock, and a replacement query
+connection). A cached connection that is closed or broken is discarded. A
+statement that raises OperationalError discards it too. Reads are retried.
+An append is retried only when an idempotency key makes a duplicate insert
+a no-op. Other writes are not retried: the failed call raises, and the next
+call opens a new connection.
 
 Appends take a row lock on the run, then allocate `max(seq) + 1`. The unique
 constraint is the backstop if two connections race. The session advisory lock
@@ -387,18 +388,12 @@ class Store:
 def _connect_with_retry(
     database_url: str, *, autocommit: bool = False
 ) -> psycopg.Connection[dict[str, Any]]:
-    """Open one connection. Retry only the TCP handshake, not a statement."""
+    """Open the lock connection or a replacement query connection.
 
-    last: psycopg.OperationalError | None = None
-    for attempt in range(_READ_ATTEMPTS):
-        try:
-            return connect(database_url, autocommit=autocommit)
-        except psycopg.OperationalError as exc:
-            last = exc
-            if attempt + 1 == _READ_ATTEMPTS:
-                raise
-            time.sleep(0.05 * (attempt + 1))
-    raise StoreError("could not connect") from last
+    The handshake retry is `db.connect`. This does not add a second loop.
+    """
+
+    return connect(database_url, autocommit=autocommit)
 
 
 def _retryable_append(events: list[NewEvent]) -> bool:

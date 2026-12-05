@@ -124,6 +124,41 @@ def test_cached_connection_recovers_after_the_backend_is_killed(store: Store, se
     assert len(matched) == 1
 
 
+def test_migrate_and_resume_retry_a_dropped_handshake(store: Store, settings, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The first connect of a process is the one chaos resume uses.
+
+    `store.migrate` used to call a bare `psycopg.connect`. Four refused
+    handshakes must not fail migrate or the resume that follows. The fifth
+    attempt is the one that is allowed to succeed.
+    """
+
+    monkeypatch.setattr("conductor.db.time.sleep", lambda _seconds: None)
+    run_id = prepare_run(store=store, task="Create hello.txt", settings=settings)
+    real = psycopg.connect
+    remaining = {"n": 4}
+
+    def flaky(*args, **kwargs):  # type: ignore[no-untyped-def]
+        if remaining["n"] > 0:
+            remaining["n"] -= 1
+            raise psycopg.OperationalError("server closed the connection unexpectedly")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("conductor.db.psycopg.connect", flaky)
+    assert store.migrate() == []
+    assert remaining["n"] == 0
+
+    remaining["n"] = 4
+    store._discard()
+    state = continue_run(
+        run_id,
+        store=store,
+        provider=FakeProvider(script=_script()),
+        executor=LocalExecutor(),
+    )
+    assert remaining["n"] == 0
+    assert state.status == "completed"
+
+
 def test_completed_run_status_projection_matches_the_fold(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
     state = start_run(
         store=store,

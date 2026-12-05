@@ -132,6 +132,15 @@ class GeminiProvider:
                 if re.search(r"per[_ -]?day|daily|(?:^|\W)rpd(?:$|\W)", quota, re.I):
                     raise self._limiter.block_day()
 
+        message = error.get("message")
+        if isinstance(message, str) and re.search(
+            r"daily request (?:limit|quota)|requests per day (?:limit|quota)"
+            r"|quota.+requests per day",
+            message,
+            re.I,
+        ):
+            raise self._limiter.block_day()
+
 
 def build_gemini_body(request: ModelRequest) -> dict[str, Any]:
     system = request.system

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -113,6 +114,7 @@ def test_fork_bomb_is_contained(tmp_path: Path) -> None:
     assert probe.returncode == 0
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="requires Linux mkfs.ext4 and loop mounts")
 def test_disk_fill_is_contained(tmp_path: Path) -> None:
     image = tmp_path / "ws.img"
     mount = tmp_path / "mnt"

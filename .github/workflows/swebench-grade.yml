@@ -7,10 +7,6 @@ on:
         description: Repository path to one seed's predictions.jsonl
         required: true
         type: string
-  # One pre-merge wiring smoke. Manual dispatch is available after merge.
-  push:
-    branches: [m6-swebench]
-    paths: [evals/swebench/smoke/seed-1/predictions.jsonl]
 
 permissions:
   contents: read

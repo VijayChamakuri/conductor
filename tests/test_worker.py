@@ -213,3 +213,54 @@ def test_cancel_mid_tool_closes_the_run_and_the_worker_leaves_the_job_canceled(
 def test_options_refuse_a_heartbeat_slower_than_the_lease(store: Store, settings: Settings) -> None:
     with pytest.raises(ValueError):
         Worker(store, settings, _options("w1", lease_seconds=1.0, heartbeat_seconds=2.0))
+
+
+def test_a_run_without_run_started_fails_the_job_at_once(store: Store, settings: Settings) -> None:
+    from uuid import uuid4
+
+    run_id = uuid4()
+    with store._connection() as conn:
+        conn.execute(
+            "INSERT INTO runs (id, task, status, workspace_dir, config) "
+            "VALUES (%s, 'broken', 'running', '/tmp/none', '{}')",
+            (run_id,),
+        )
+    job_id = runqueue.enqueue_run(store, run_id, max_attempts=3)
+    worker = Worker(store, settings, _options("w1", concurrency=1), log=False)
+    thread = _start(worker)
+    try:
+        _wait_for(lambda: worker.finished != [])
+    finally:
+        worker.stop.set()
+        thread.join(timeout=10)
+    assert worker.finished == [(job_id, "failed")]
+    row = runqueue.get_job(store, job_id)
+    assert row is not None
+    assert (row["state"], row["attempts"]) == ("failed", 1)
+    assert "RunNotStarted" in str(row["last_error"])
+
+
+def test_a_missing_run_is_not_retried(
+    store: Store, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from conductor import worker as worker_module
+    from conductor.store import RunNotFound
+
+    run_id = prepare_run(store=store, task="Create hello.txt", settings=settings)
+    job_id = runqueue.enqueue_run(store, run_id, max_attempts=3)
+
+    def vanished(*_args: object, **_kwargs: object) -> None:
+        raise RunNotFound(str(run_id))
+
+    monkeypatch.setattr(worker_module, "drive_run", vanished)
+    worker = Worker(store, settings, _options("w1", concurrency=1), log=False)
+    thread = _start(worker)
+    try:
+        _wait_for(lambda: worker.finished != [])
+    finally:
+        worker.stop.set()
+        thread.join(timeout=10)
+    row = runqueue.get_job(store, job_id)
+    assert row is not None
+    assert (row["state"], row["attempts"]) == ("failed", 1)
+    assert "RunNotFound" in str(row["last_error"])

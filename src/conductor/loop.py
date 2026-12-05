@@ -39,7 +39,7 @@ from conductor.otel import add_metric, model_labels, observe_metric, span, step_
 from conductor.pricing import PriceUnknown, estimate_cost_usd, override_price
 from conductor.prompts import SYSTEM_PROMPT
 from conductor.store import IdempotencyConflict, NewEvent, RunClosed, RunNotFound, Store
-from conductor.tools.base import ToolContext
+from conductor.tools.base import ToolContext, ToolResult, truncate
 from conductor.tools.executor import ToolExecutor
 
 
@@ -521,11 +521,14 @@ def _apply_tool(
     with span(
         "conductor.tool", run_id=str(run_id), step=pending.step, tool=tool_label(pending.call.name)
     ) as current:
-        result = executor.execute(
-            pending.call.name,
-            dict(pending.call.arguments),
-            ToolContext(workspace=workspace, environ=environ),
-        )
+        try:
+            result = executor.execute(
+                pending.call.name,
+                dict(pending.call.arguments),
+                ToolContext(workspace=workspace, environ=environ),
+            )
+        except Exception as exc:
+            result = _tool_exception(exc, environ)
         if result.is_error:
             _mark_error(current)
     duration_ms = _elapsed_ms(clock, started)
@@ -580,6 +583,21 @@ def _apply_tool(
     if hooks and hooks.after_events:
         hooks.after_events(events)
     return result.is_error
+
+
+def _tool_exception(exc: Exception, environ: Mapping[str, str]) -> ToolResult:
+    detail = f"{type(exc).__name__}: {exc}"
+    # Observations are sent to the model. Scrub host credentials before recording them.
+    sensitive = ("_KEY", "_TOKEN", "_PASSWORD", "_SECRET", "_CREDENTIALS", "_HEADERS")
+    values = {
+        value
+        for key, value in environ.items()
+        if value and (key.upper().endswith(sensitive) or key.upper() == "DATABASE_URL")
+    }
+    for value in sorted(values, key=len, reverse=True):
+        detail = detail.replace(value, "[redacted]")
+    detail = detail.replace("\x00", "\\x00").encode("utf-8", errors="backslashreplace").decode()
+    return ToolResult(output=truncate(detail), is_error=True)
 
 
 def _append_budget(

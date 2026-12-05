@@ -10,19 +10,19 @@ Set FontSize 16
 Set Padding 16
 Set TypingSpeed 20ms
 
-Type "uv run conductor run \"Create a file named hello.txt whose contents are exactly: hello from conductor\" --provider fake --model fake-model --sandbox docker"
+Type "uv run conductor run \"Create a file named hello.txt whose contents are exactly: hello from conductor\" --provider fake --model fake-model --sandbox docker --direct"
 Enter
 Sleep 8s
 
-Type "uv run conductor run \"Create a file named hello.txt whose contents are exactly: hello from conductor\" --provider fake --model fake-model --sandbox docker --crash-after observation"
+Type "uv run conductor run \"Create a file named hello.txt whose contents are exactly: hello from conductor\" --provider fake --model fake-model --sandbox docker --crash-after observation --direct"
 Enter
 Sleep 8s
 
-Type "uv run conductor resume $(ls -td workspaces/* | head -1 | xargs basename)"
+Type "uv run conductor resume $(ls -td workspaces/* | head -1 | xargs basename) --direct"
 Enter
 Sleep 4s
 
-Type "uv run conductor run \"Create a file named hello.txt whose contents are exactly: hello from conductor\" --provider fake --model fake-model --sandbox docker --max-steps 1"
+Type "uv run conductor run \"Create a file named hello.txt whose contents are exactly: hello from conductor\" --provider fake --model fake-model --sandbox docker --max-steps 1 --direct"
 Enter
 Sleep 8s
 

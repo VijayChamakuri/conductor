@@ -1,11 +1,18 @@
 """Command line.
 
-`run` starts a task. `resume` continues a run from the last committed event.
-`show` prints the log. `db init` (and `db migrate`) apply the SQL files.
+`run` submits a task to the API and waits for a worker to finish it.
+`resume` requeues a run. `show` prints the log. `cancel` stops a run.
+`worker` claims queued runs and drives them. `db init` (and `db migrate`)
+apply the SQL files.
+
+`run`, `resume`, and `show` talk to the TypeScript API at CONDUCTOR_API_URL.
+`--direct` skips the API and drives the loop in this process against
+Postgres. Tests, the eval runner, chaos, and the demo use it. See ADR 0011.
 
 Exit codes: 0 when the run completed, 2 when a budget cap stopped it, 3 when
 `--crash-after` stopped the process on purpose (the run is still resumable),
-1 for a failed run or a usage error. `eval compare` uses 1 for a regression
+4 when the CLI stopped waiting and the run is still going, 1 for a failed run
+or a usage error. `eval compare` uses 1 for a regression
 and 0 when the current result still meets the baseline. The distinction is
 so a shell script can tell "the agent finished" from "the cap saved the
 account" and from "stop here and resume".
@@ -14,9 +21,11 @@ account" and from "stop here and resume".
 from __future__ import annotations
 
 import json
-import shlex
 import shutil
-from collections.abc import Sequence
+import threading
+import time
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
@@ -27,7 +36,15 @@ import psycopg
 import typer
 
 from conductor import __version__
-from conductor.chaos import ChaosError, run_chaos
+from conductor.api_client import (
+    ApiClient,
+    ApiError,
+    ApiUnreachable,
+    api_url,
+    events_from_detail,
+    run_spec,
+)
+from conductor.chaos import ChaosError, run_chaos, run_worker_chaos
 from conductor.config import ConfigError, Settings, load_dotenv
 from conductor.eval.compare import compare_files, write_baseline
 from conductor.eval.report import load_result, render_markdown, render_trace
@@ -36,16 +53,15 @@ from conductor.eval.scripted import scripted_provider
 from conductor.eval.tasks import Task, load_tasks
 from conductor.events import Event, EventType
 from conductor.fold import RunState, fold
-from conductor.loop import CrashRequested, LoopHooks, continue_run, start_run
-from conductor.mcp.executor import McpToolExecutor
-from conductor.mcp.stdio import McpError, McpStdioClient
+from conductor.loop import CrashRequested, LoopHooks, start_run
+from conductor.mcp.stdio import McpError
 from conductor.models.base import ModelProvider
 from conductor.models.router import build_provider
 from conductor.otel import init_tracing
 from conductor.replay import verify_log
+from conductor.replay_suite import run_replay_suite
 from conductor.retrieval.index import index_paths, search
-from conductor.retrieval.tool import SearchExecutor
-from conductor.sandbox.factory import build_executor
+from conductor.session import RunNotStarted, close_resource, drive_run, open_executor
 from conductor.store import RunNotFound, Store
 from conductor.swebench.estimate import estimate_subset, format_estimate
 from conductor.swebench.harness import (
@@ -54,7 +70,7 @@ from conductor.swebench.harness import (
     copy_fixture,
     grade_fixture,
 )
-from conductor.tools.executor import ToolExecutor
+from conductor.worker import Worker, WorkerOptions, install_signal_handlers, lease_from_env
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 db_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Apply SQL migrations.")
@@ -88,6 +104,13 @@ def version() -> None:
     typer.echo(__version__)
 
 
+_DIRECT_HELP = (
+    "Skip the API and drive the loop in this process against Postgres. "
+    "For tests, eval internals, chaos, and the demo."
+)
+_WAIT_HELP = "Seconds to wait for the run to stop. 0 returns right after submitting."
+
+
 @app.command()
 def run(
     task: Annotated[str, typer.Argument(help="What the agent should do.")],
@@ -117,7 +140,7 @@ def run(
         typer.Option(
             "--crash-after",
             help=(
-                "Stop on purpose at a commit boundary so resume can continue. "
+                "Needs --direct. Stop on purpose at a commit boundary so resume can continue. "
                 "model: provider returned, model events not committed. "
                 "model-responded: ModelRequested and ModelResponded are committed. "
                 "tool: the tool ran, ToolCalled and Observation are not committed. "
@@ -125,10 +148,11 @@ def run(
             ),
         ),
     ] = None,
+    direct: Annotated[bool, typer.Option("--direct", help=_DIRECT_HELP)] = False,
+    wait: Annotated[float, typer.Option("--wait", help=_WAIT_HELP)] = 600.0,
 ) -> None:
-    """Start a new run and drive it until it stops."""
+    """Submit a run to the API and wait for a worker to finish it."""
 
-    hooks = _crash_hooks(crash_after)
     settings = _settings(
         provider=provider,
         model=model,
@@ -140,15 +164,26 @@ def run(
         fallback=fallback,
         mcp=mcp,
     )
+    if not direct:
+        if crash_after is not None:
+            raise _fail("--crash-after stops this process, so it needs --direct")
+        with _api() as client:
+            created = _call(lambda: client.create_run(run_spec(settings, task)))
+            run_id = UUID(str(created["run_id"]))
+            typer.echo(f"run_id: {run_id}")
+            typer.echo(f"job: {created['job']['id']} {created['job']['state']}")
+            _follow(client, run_id, wait)
+        return
+    hooks = _crash_hooks(crash_after)
     store = _open_store(settings)
     try:
         built = build_provider(settings)
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     try:
-        executor = _open_executor(settings, store)
+        executor = open_executor(settings, store)
     except (McpError, ValueError, OSError) as exc:
-        _close(built)
+        close_resource(built)
         raise _fail(str(exc)) from exc
     try:
         try:
@@ -166,8 +201,8 @@ def run(
         except psycopg.OperationalError as exc:
             raise _fail(f"could not reach Postgres: {exc}") from exc
     finally:
-        _close(built)
-        _close(executor)
+        close_resource(built)
+        close_resource(executor)
     _emit(store, state)
     raise typer.Exit(_exit_code(state))
 
@@ -177,50 +212,86 @@ def resume(
     run_id: Annotated[
         str, typer.Argument(help="Run UUID from `conductor run` or `conductor show`.")
     ],
+    direct: Annotated[bool, typer.Option("--direct", help=_DIRECT_HELP)] = False,
+    wait: Annotated[float, typer.Option("--wait", help=_WAIT_HELP)] = 600.0,
 ) -> None:
-    """Continue a run from the last committed event."""
+    """Requeue a run so a worker continues it from the last committed event."""
 
-    settings = _settings()
     parsed = _parse_run_id(run_id)
+    if not direct:
+        with _api() as client:
+            resumed = _call(lambda: client.resume(parsed))
+            verb = "requeued" if resumed["requeued"] else "already queued or running"
+            typer.echo(f"run_id: {parsed}")
+            typer.echo(f"job: {resumed['job']['id']} {resumed['job']['state']} ({verb})")
+            _follow(client, parsed, wait)
+        return
+    settings = _settings()
     store = _open_store(settings)
     try:
-        header = store.get_run(parsed)
+        finished = drive_run(store, parsed, settings)
     except psycopg.OperationalError as exc:
         raise _fail(f"could not reach Postgres: {exc}") from exc
-    if header is None:
-        raise _fail(f"no run with id {parsed}")
-    state = fold(store.load_events(parsed))
-    if state.status == "idle":
-        raise _fail(f"run {parsed} has no RunStarted event")
-    resumed = _with_saved_run(settings, header)
-    resumed = replace(
-        resumed,
-        provider=state.provider or resumed.provider,
-        model=state.model or resumed.model,
-    )
-    try:
-        built = build_provider(resumed, provider=resumed.provider, model=resumed.model)
-    except ConfigError as exc:
-        raise _fail(str(exc)) from exc
-    try:
-        executor = _open_executor(resumed, store)
-    except (McpError, ValueError, OSError) as exc:
-        _close(built)
-        raise _fail(str(exc)) from exc
-    try:
-        finished = continue_run(
-            parsed,
-            store=store,
-            provider=built,
-            executor=executor,
-        )
     except RunNotFound as exc:
+        raise _fail(f"no run with id {exc}") from exc
+    except (RunNotStarted, ConfigError, McpError, ValueError, OSError) as exc:
         raise _fail(str(exc)) from exc
-    finally:
-        _close(built)
-        _close(executor)
     _emit(store, finished)
     raise typer.Exit(_exit_code(finished))
+
+
+@app.command()
+def cancel(
+    run_id: Annotated[str, typer.Argument(help="Run UUID.")],
+) -> None:
+    """Stop a run. Appends RunFailed and cancels its queued or running job."""
+
+    parsed = _parse_run_id(run_id)
+    with _api() as client:
+        canceled = _call(lambda: client.cancel(parsed))
+    job = canceled.get("job")
+    typer.echo(f"run_id: {parsed}")
+    typer.echo(f"status: {canceled['status']}")
+    if job:
+        typer.echo(f"job: {job['id']} {job['state']}")
+
+
+@app.command()
+def worker(
+    worker_id: Annotated[str, typer.Option("--id", help="Name for this worker in run_jobs.")],
+    concurrency: Annotated[int, typer.Option("--concurrency", help="Jobs at once.")] = 1,
+    lease_seconds: Annotated[
+        float | None,
+        typer.Option(
+            "--lease-seconds",
+            help=(
+                "Lease per claim, renewed every third of it. "
+                "Default CONDUCTOR_WORKER_LEASE_SECONDS or 30."
+            ),
+        ),
+    ] = None,
+    poll_seconds: Annotated[
+        float, typer.Option("--poll-seconds", help="Sleep when the queue is empty.")
+    ] = 0.5,
+) -> None:
+    """Claim queued runs from Postgres and drive them. SIGTERM drains and releases."""
+
+    settings = _settings()
+    store = _open_store(settings)
+    try:
+        lease = lease_seconds if lease_seconds is not None else lease_from_env()
+        options = WorkerOptions(
+            worker_id=worker_id,
+            concurrency=concurrency,
+            lease_seconds=lease,
+            poll_seconds=poll_seconds,
+        )
+        stop = threading.Event()
+        runner = Worker(store, settings, options, stop=stop)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    install_signal_handlers(stop)
+    runner.run()
 
 
 @app.command()
@@ -252,6 +323,27 @@ def replay(
     typer.echo("replay: ok")
 
 
+@app.command("replay-suite")
+def replay_suite(
+    n: Annotated[int, typer.Option("--n", help="How many fake-provider runs to record.")] = 20,
+    results_dir: Annotated[
+        str, typer.Option("--results-dir", help="Where the JSON is written.")
+    ] = "results",
+) -> None:
+    """Record N fake-provider runs, replay each, and require identical state hashes."""
+
+    settings = _settings(provider="fake", model="fake-model", sandbox="local")
+    store = _open_store(settings)
+    try:
+        summary = run_replay_suite(store, settings, n=n, results_dir=Path(results_dir))
+    except psycopg.OperationalError as exc:
+        raise _fail(f"could not reach Postgres: {exc}") from exc
+    typer.echo(f"replay-determinism: n={summary['n']} identical={summary['identical']}")
+    typer.echo(f"json: {summary['json_path']}")
+    if summary["identical"] != summary["n"]:
+        raise typer.Exit(code=1)
+
+
 @app.command()
 def chaos(
     n: Annotated[int, typer.Option("--n", help="How many runs to kill and resume.")] = 4,
@@ -260,12 +352,37 @@ def chaos(
         bool,
         typer.Option("--cover", help="Walk model, model-responded, tool, observation in order."),
     ] = False,
+    mode: Annotated[
+        str,
+        typer.Option(
+            "--mode",
+            help=(
+                "process: SIGKILL a --direct run and resume it. "
+                "worker: SIGKILL a worker mid-run through the API; another worker resumes."
+            ),
+        ),
+    ] = "process",
+    results_dir: Annotated[
+        str, typer.Option("--results-dir", help="Where worker mode writes its JSON.")
+    ] = "results",
 ) -> None:
     """SIGKILL fake-provider runs at a commit boundary, then resume and replay."""
 
     settings = _settings()
     try:
-        run_chaos(n=n, seed=seed, cover=cover, database_url=settings.database_url)
+        if mode == "process":
+            run_chaos(n=n, seed=seed, cover=cover, database_url=settings.database_url)
+        elif mode == "worker":
+            run_worker_chaos(
+                n=n,
+                seed=seed,
+                cover=cover,
+                database_url=settings.database_url,
+                api=api_url(),
+                results_dir=Path(results_dir),
+            )
+        else:
+            raise _fail("--mode must be process or worker")
     except (ChaosError, psycopg.OperationalError, OSError) as exc:
         raise _fail(str(exc)) from exc
 
@@ -273,11 +390,20 @@ def chaos(
 @app.command()
 def show(
     run_id: Annotated[str, typer.Argument(help="Run UUID.")],
+    direct: Annotated[bool, typer.Option("--direct", help=_DIRECT_HELP)] = False,
 ) -> None:
     """Print the event timeline for a run."""
 
-    settings = _settings()
     parsed = _parse_run_id(run_id)
+    if not direct:
+        with _api() as client:
+            detail = _call(lambda: client.get_run(parsed))
+        events = events_from_detail(detail)
+        state = fold(events)
+        typer.echo(format_timeline(state, events))
+        _echo_job(detail.get("job"))
+        raise typer.Exit(_exit_code(state) if state.status != "running" else 0)
+    settings = _settings()
     store = _open_store(settings)
     try:
         header = store.get_run(parsed)
@@ -289,6 +415,78 @@ def show(
     state = fold(events)
     typer.echo(format_timeline(state, events))
     raise typer.Exit(_exit_code(state) if state.status != "running" else 0)
+
+
+def api_client() -> ApiClient:
+    """The client the commands use. Tests replace this to inject a transport."""
+
+    return ApiClient(api_url())
+
+
+@contextmanager
+def _api() -> Iterator[ApiClient]:
+    client = api_client()
+    try:
+        yield client
+    finally:
+        client.close()
+
+
+def _call(request: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+    try:
+        return request()
+    except ApiUnreachable as exc:
+        raise _fail(
+            f"{exc}\nStart it with `docker compose --profile api up -d --wait`, "
+            "or pass --direct to skip the API."
+        ) from exc
+    except ApiError as exc:
+        raise _fail(str(exc)) from exc
+
+
+_HINT_AFTER_SECONDS = 3.0
+_POLL_SECONDS = 0.5
+
+
+def _follow(client: ApiClient, run_id: UUID, wait: float) -> None:
+    """Poll until the run stops, its job gives up, or `wait` runs out. Then exit."""
+
+    if wait <= 0:
+        typer.echo(f"follow with: conductor show {run_id}")
+        raise typer.Exit(code=0)
+    started = time.monotonic()
+    hinted = False
+    while True:
+        detail = _call(lambda: client.get_run(run_id))
+        status = str(detail["run"]["status"])
+        job = detail.get("job") or {}
+        job_state = job.get("state")
+        if status != "running" or job_state in {"failed", "canceled"}:
+            break
+        waited = time.monotonic() - started
+        if not hinted and job_state == "queued" and waited >= _HINT_AFTER_SECONDS:
+            typer.echo("queued; waiting for a worker (start one with `conductor worker --id w1`)")
+            hinted = True
+        if waited >= wait:
+            typer.echo(f"still {status} after {wait:g}s; follow with: conductor show {run_id}")
+            raise typer.Exit(code=4)
+        time.sleep(_POLL_SECONDS)
+    events = events_from_detail(detail)
+    state = fold(events)
+    typer.echo(format_timeline(state, events))
+    _echo_job(detail.get("job"))
+    if state.status == "running":
+        raise typer.Exit(code=1)
+    raise typer.Exit(_exit_code(state))
+
+
+def _echo_job(job: dict[str, Any] | None) -> None:
+    if not job:
+        return
+    line = f"job: {job['id']} {job['state']} attempts {job['attempts']}/{job['max_attempts']}"
+    if job.get("last_error"):
+        line += f" last_error: {job['last_error']}"
+    typer.echo(line)
 
 
 @db_app.command("init")
@@ -743,34 +941,6 @@ def _settings(
     return settings
 
 
-def _open_executor(settings: Settings, store: Store) -> ToolExecutor:
-    inner: ToolExecutor = build_executor(settings)
-    command = settings.mcp_command.strip()
-    if command:
-        argv = shlex.split(command)
-        client = McpStdioClient(argv)
-        inner = McpToolExecutor(inner, client)
-    return SearchExecutor(inner, store)
-
-
-def _with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:
-    """Resume with the sandbox and cache salt the run started with."""
-
-    config = header.get("config")
-    if isinstance(config, str):
-        config = json.loads(config)
-    if not isinstance(config, dict):
-        return settings
-    return replace(
-        settings,
-        sandbox=str(config.get("sandbox") or settings.sandbox),
-        sandbox_allow=str(config.get("sandbox_allow") or ""),
-        cache_salt=str(config.get("cache_salt") or ""),
-        fallback=str(config.get("fallback") or ""),
-        mcp_command=str(config.get("mcp_command") or ""),
-    )
-
-
 def _open_store(settings: Settings) -> Store:
     store = Store(settings.database_url)
     try:
@@ -868,12 +1038,6 @@ def _exit_code(state: RunState) -> int:
 def _fail(message: str) -> typer.Exit:
     typer.echo(message, err=True)
     return typer.Exit(code=1)
-
-
-def _close(provider: object) -> None:
-    closer = getattr(provider, "close", None)
-    if callable(closer):
-        closer()
 
 
 if __name__ == "__main__":

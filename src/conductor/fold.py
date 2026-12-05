@@ -93,6 +93,16 @@ def fold(events: Sequence[Event]) -> RunState:
     return _fold_from(initial_state(), events)
 
 
+def fold_onto(state: RunState, events: Sequence[Event]) -> RunState:
+    """Continue a fold from a state already computed for an earlier prefix.
+
+    `fold_onto(fold(events[:k]), events[k:])` must equal `fold(events)` for
+    every k. A resumed process relies on exactly that.
+    """
+
+    return _fold_from(state, events)
+
+
 def replay(events: Sequence[Event]) -> RunState:
     """Left fold. Tests compare this with `fold` on every prefix."""
 

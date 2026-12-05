@@ -37,7 +37,7 @@ from conductor.models.router import CachingProvider, request_cache_key
 from conductor.otel import span
 from conductor.pricing import estimate_cost_usd
 from conductor.prompts import SYSTEM_PROMPT
-from conductor.store import IdempotencyConflict, NewEvent, RunNotFound, Store
+from conductor.store import IdempotencyConflict, NewEvent, RunClosed, RunNotFound, Store
 from conductor.tools.base import ToolContext
 from conductor.tools.executor import ToolExecutor
 
@@ -70,11 +70,16 @@ class LoopHooks:
     `before_observation_commit` runs after the tool has executed and before
     `ToolCalled` / `Observation` are committed. Raising there simulates a
     kill that will retry that one tool.
+
+    `should_stop` is checked before each step. The worker sets it on SIGTERM
+    or when it loses its lease. Returning True leaves the run `running` at a
+    commit boundary so another process can continue it.
     """
 
     after_model_call: Callable[[ModelResponse], None] | None = None
     after_events: Callable[[Sequence[Event]], None] | None = None
     before_observation_commit: Callable[[], None] | None = None
+    should_stop: Callable[[], bool] | None = None
 
 
 class Clock:
@@ -183,7 +188,12 @@ def continue_run(
         )
     )
     with span("conductor.run", **{"conductor.run_id": str(run_id)}):
-        return _drive(run_id, store, cached, executor, clock, env, hooks)
+        try:
+            return _drive(run_id, store, cached, executor, clock, env, hooks)
+        except RunClosed:
+            # Someone else closed the run (the API's cancel) while this
+            # process was inside a step. The log is the answer.
+            return fold(store.load_events(run_id))
 
 
 def _drive(
@@ -199,6 +209,8 @@ def _drive(
         while True:
             state = fold(store.load_events(run_id))
             if state.status != "running":
+                return state
+            if hooks and hooks.should_stop and hooks.should_stop():
                 return state
             # The run's own RunStarted decides whether this resume uses the
             # cache. Wrapping above used True as a placeholder; honor the log.

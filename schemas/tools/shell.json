@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "shell",
+  "description": "Run a shell command in the workspace directory. stdout and stderr are captured. The command is killed if it exceeds the timeout.",
+  "type": "object",
+  "properties": {
+    "command": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Shell command to run."
+    },
+    "timeout_seconds": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 60.0,
+      "description": "Kill the command after this many seconds. Default 30."
+    }
+  },
+  "required": [
+    "command"
+  ],
+  "additionalProperties": false
+}

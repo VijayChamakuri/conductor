@@ -20,6 +20,12 @@ from psycopg.rows import dict_row
 # and the whole wait stays a few seconds.
 CONNECT_ATTEMPTS = 5
 
+# Transaction advisory lock held while migrations apply. The TypeScript API
+# (api/src/migrate.ts) applies the same files under the same key, so a worker
+# and the API starting together do not both run 003.
+# The value is the ASCII bytes of "conductr" read as a big-endian integer.
+MIGRATION_LOCK_KEY = 7165066909914985586
+
 
 def connect(database_url: str, *, autocommit: bool = False) -> psycopg.Connection[dict[str, Any]]:
     """Open one connection. The handshake is retried. Statements are not.
@@ -83,6 +89,7 @@ def apply_migrations(database_url: str) -> list[str]:
 
     applied: list[str] = []
     with connect(database_url) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (MIGRATION_LOCK_KEY,))
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS schema_migrations (

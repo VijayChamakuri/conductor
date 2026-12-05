@@ -40,9 +40,26 @@ from conductor.tools.base import ToolContext
 from conductor.tools.executor import ToolExecutor
 
 
+class CrashRequested(Exception):
+    """Stop on purpose after a committed step, leaving the log runnable.
+
+    `conductor run --crash-after observation` raises this from a hook once a
+    tool result is in Postgres. The run stays `running`. Resume folds the log
+    and does not execute that tool again. This is not a failed run and it
+    does not append `RunFailed`.
+    """
+
+    def __init__(self, message: str, run_id: UUID | None = None) -> None:
+        super().__init__(message)
+        self.run_id = run_id
+
+
 @dataclass
 class LoopHooks:
     """Test seams. Production passes none of these.
+
+    A hook may raise `CrashRequested` to stop after a committed step. The
+    CLI does that for `--crash-after`.
 
     `after_model_call` runs after the provider returns (and after the cache
     has stored the response) but before the events are appended. Raising
@@ -122,15 +139,22 @@ def start_run(
     environ: dict[str, str] | None = None,
 ) -> RunState:
     run_id = prepare_run(store=store, task=task, settings=settings, run_id=run_id)
-    return continue_run(
-        run_id,
-        store=store,
-        provider=provider,
-        executor=executor,
-        hooks=hooks,
-        clock=clock,
-        environ=environ,
-    )
+    try:
+        return continue_run(
+            run_id,
+            store=store,
+            provider=provider,
+            executor=executor,
+            hooks=hooks,
+            clock=clock,
+            environ=environ,
+        )
+    except CrashRequested as exc:
+        # The observation (or other committed step) is already in Postgres.
+        # Attach the id so the CLI can print the log and the resume command.
+        if exc.run_id is None:
+            exc.run_id = run_id
+        raise
 
 
 def continue_run(

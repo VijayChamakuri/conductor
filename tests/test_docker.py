@@ -71,7 +71,21 @@ def test_http_tool_is_denied_without_an_allowlist(tmp_path: Path) -> None:
     assert "request failed: GET http://1.1.1.1/" in result.output
 
 
+def _conductor_container_ids() -> set[str]:
+    running = subprocess.run(
+        ["docker", "ps", "-q", "--filter", "name=conductor-"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return {line for line in running.stdout.split() if line}
+
+
 def test_timeout_kills_the_container(tmp_path: Path) -> None:
+    # `name=conductor-` is a substring. `docker compose` names the database
+    # `conductor-postgres-1`, so "no container at all" fails whenever the
+    # documented Postgres is up. The tool container is the new id.
+    before = _conductor_container_ids()
     result = _executor().execute(
         "shell",
         {"command": "sleep 30", "timeout_seconds": 2},
@@ -79,13 +93,7 @@ def test_timeout_kills_the_container(tmp_path: Path) -> None:
     )
     assert result.is_error
     assert "killed" in result.output
-    running = subprocess.run(
-        ["docker", "ps", "-q", "--filter", "name=conductor-"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert running.stdout.strip() == ""
+    assert _conductor_container_ids() - before == set()
 
 
 def test_fork_bomb_is_contained(tmp_path: Path) -> None:

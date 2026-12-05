@@ -1,0 +1,115 @@
+{
+  "schema": "conductor.eval.baseline/v1",
+  "provider": "fake",
+  "model": "fake-model",
+  "sandbox": "docker",
+  "k": 1,
+  "solved": 20,
+  "tasks": [
+    {
+      "id": "append-line",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "copy-note",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "count-lines",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "fix-add",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "fix-reverse",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "fix-slice",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "http-health",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "json-name",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "list-files",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "make-json",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "multiply-shell",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "nested-path",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "patch-typo",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "shell-printf",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "sort-names",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "strip-comment",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "sum-numbers",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "two-files",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "word-count",
+      "successes": 1,
+      "attempts": 1
+    },
+    {
+      "id": "write-hello",
+      "successes": 1,
+      "attempts": 1
+    }
+  ],
+  "ceilings": {
+    "billed_cost_usd": "0.00000000",
+    "model_tokens": 1260
+  },
+  "notes": "Fake-provider regression gate. Each task replays its gold.json through the real loop and sandbox. This is not a model score. Wall time is omitted because it is not stable across machines. Update this file only when a pass/fail change or a higher ceiling is intentional: conductor eval baseline RESULT --output evals/baseline.json"
+}

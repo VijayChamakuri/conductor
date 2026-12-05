@@ -35,3 +35,7 @@ payload is missing a field.
   client can decode on its own.
 - Developers who want the viewer today use `conductor show`, which prints
   the same timeline the viewer will eventually draw.
+
+## Amendment (2026-12-05)
+
+`viewer/` is a read-only Next.js list and timeline over this Postgres log. The orchestrator is still the Python package. There is no TypeScript API and no second copy of the events. `conductor show` remains the terminal view of the same rows.

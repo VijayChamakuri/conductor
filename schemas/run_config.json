@@ -21,7 +21,11 @@
     "cache_salt",
     "fallback",
     "mcp_command",
-    "retry_attempts"
+    "retry_attempts",
+    "sandbox_runtime",
+    "allow_hosts",
+    "sandbox_timeout",
+    "sandbox_browser"
   ],
   "properties": {
     "provider": {
@@ -102,6 +106,26 @@
     "retry_attempts": {
       "type": "integer",
       "minimum": 1
+    },
+    "sandbox_runtime": {
+      "enum": [
+        "docker",
+        "gvisor"
+      ]
+    },
+    "allow_hosts": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "sandbox_timeout": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sandbox_browser": {
+      "type": "boolean"
     }
   }
 }

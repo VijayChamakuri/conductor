@@ -35,3 +35,7 @@ The image is `docker/Dockerfile`, tagged `conductor-sandbox:local`. The guest pr
 - A workspace bind mount is not a disk quota. Filling `/workspace` can still grow the directory on the host. `/tmp` is capped, the file tool caps one write, and the disk-fill test mounts the workspace on a small loop filesystem to show a write past that size fails. A production quota on the run directory is still future work.
 - Allowlist enforcement depends on iptables inside the container. A kernel that cannot load the filter in a container will fail the tool call instead of failing open.
 - Tests that need the daemon are skipped when `docker info` fails. CI builds the image and runs them.
+
+## Amendment (2026-12-05)
+
+[ADR 0013](0013-sandbox.md) adds the gVisor runtime, more limits (no swap, a file-size limit, a per-call timeout), an egress allowlist through a proxy on an internal network (`--allow-host`, which supersedes the CIDR allowlist here), a warm pool that keeps one fresh container per call, and the Playwright `browser` tool.

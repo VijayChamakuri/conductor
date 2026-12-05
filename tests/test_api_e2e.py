@@ -136,7 +136,9 @@ def test_mcp_server_drives_a_real_run_through_the_api(
         for _ in range(200):
             detail = json.loads(client.call("get_run", {"run_id": started["run_id"]}).output)
             status = detail["status"]
-            if status != "running":
+            # RunCompleted is appended before the worker records the job's
+            # outcome in its own transaction; wait for both.
+            if status != "running" and detail["job_state"] not in {"queued", "running"}:
                 break
             time.sleep(0.1)
     finally:

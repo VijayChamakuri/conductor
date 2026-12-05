@@ -59,6 +59,7 @@ The choices and the reasons are in `docs/adr/`:
 10. [Eval suites and jobs](docs/adr/0010-eval-suites-and-jobs.md)
 11. [TypeScript API, Python workers, Postgres as the queue](docs/adr/0011-typescript-api-python-workers.md) (supersedes 2)
 12. [Model router](docs/adr/0012-model-router.md)
+13. [Sandbox: runtime, limits, egress allowlist, warm pool, browser](docs/adr/0013-sandbox.md)
 
 ## What a run guarantees
 
@@ -357,7 +358,15 @@ docker build -t conductor-sandbox:local docker
 uv run conductor run "Create hello.txt containing hello from conductor" --sandbox docker
 ```
 
-The container has no network unless `CONDUCTOR_SANDBOX_ALLOW` lists hosts or CIDRs, a read-only root, a pid and memory limit, and an environment that is not a copy of yours. The workspace is mounted at `/workspace`. An eval task that declares a fixture server is the exception: the fixture is on an internal Docker network at `http://fixture:8080`, and tool containers join only that network. Details are in [ADR 0006](docs/adr/0006-docker-sandbox.md).
+Each tool call gets a fresh container. It has no network, a read-only root, and no capabilities. It runs as you, not root, under process, memory (no swap), CPU, file-size, and time limits, with an environment that is not a copy of yours. The workspace is mounted at `/workspace`.
+
+- `--allow-host HOST` (repeatable) lets the sandbox reach those hostnames through an egress proxy, its only route out. Each decision is recorded on the tool's `Observation`.
+- `--sandbox-runtime gvisor` runs the containers under gVisor (Linux).
+- A warm pool keeps containers started ahead of time, so a call skips container startup but still gets a fresh container.
+- `--browser` adds a Playwright `browser` tool.
+- An eval task that declares a fixture server is the exception to the network rule: the fixture is on an internal Docker network at `http://fixture:8080`, and tool containers join only that network.
+
+Measured on an Apple M2 with Docker Desktop, the warm pool takes a no-op tool call from p50 301.4 ms to 229.6 ms (`evals/warm-start.json`). 100 fake runs through the API with 4 workers all completed, with no lost or duplicated steps, at 68.16 runs/s (`evals/load.json`). See [docs/sandbox.md](docs/sandbox.md) and [ADR 0013](docs/adr/0013-sandbox.md).
 
 ## Eval
 
@@ -410,10 +419,11 @@ Done:
 - A replay-determinism suite and a worker-kill chaos mode in CI.
 - A model router (ADR 0012): Anthropic, OpenAI, Gemini, and any OpenAI-compatible server; tool calls normalized to `schemas/tools/`; structured output with one repair; retries with full jitter; a worst-case budget check before every call; no guessed prices; a fallback chain across providers.
 - `conductor mcp serve`: runs as MCP tools for Claude Desktop or Cursor, through the API.
+- Sandbox (ADR 0013): gVisor runtime, limits, an egress allowlist through a proxy, a warm pool, and a Playwright browser tool, with security tests on every runtime and `conductor bench warm-start` / `bench load`.
 
 Next:
 
-- A sandbox milestone: gVisor or Firecracker, limits, an allowlist, a warm pool, and a Playwright tool.
+- The observability milestone: OTel to Grafana, Tempo, and Prometheus, and run diffs in the viewer.
 - Eval attempts as `kind = 'eval'` jobs on the run queue, replacing `eval_jobs`.
 - Authentication on the API before anything is exposed beyond localhost.
 - A paid SWE-bench Lite run, only after the estimate is approved. Not measured.

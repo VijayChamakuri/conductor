@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo on branch `m3-router` (milestone 3).
+Checked against the repo on branch `m4-sandbox` (milestone 4).
 
 ### Done
 
@@ -74,7 +74,7 @@ Checked against the repo on branch `m3-router` (milestone 3).
 - Read-only Next.js trace viewer in `viewer/`: a runs list and one run's events, querying Postgres directly. It is not a TypeScript API.
 - `conductor replay` (re-folds the log, no model or tool calls).
 - Chaos test: `conductor chaos` and `scripts/chaos.sh`, which SIGKILL fake-provider runs at commit boundaries and resume them.
-- MCP client for one stdio server (`--mcp`, `src/conductor/mcp/`). Conductor is not an MCP server yet.
+- MCP client for one stdio server (`--mcp`, `src/conductor/mcp/`).
 - Router fallback (`--fallback`), recorded as `fallback_from` on `ModelResponded`.
 - OpenTelemetry spans, off unless `OTEL_TRACES_EXPORTER` is set (`src/conductor/otel.py`, `docs/otel.md`). Local UI is Jaeger via `docker compose --profile otel`. Grafana is not wired up.
 - Postgres connection reuse, with retry of a dead connection and of a dropped first handshake.
@@ -110,13 +110,24 @@ Checked against the repo on branch `m3-router` (milestone 3).
 - Tests: adapter contracts against fixtures in `tests/fixtures/providers/` (`tests/test_router.py`), retries with a fake clock, repair, budget refusal, cache collisions, fallback across providers, `openai_compat` end to end against `python -m conductor.models.stub_server`, and the MCP server against a stub API (`tests/test_mcp_server.py`) and the real API (`tests/test_api_e2e.py`). Optional `live` tests skip without keys.
 - Carry-over from M2: the orchestrator closes a run whose last lease expired (`RunFailed`, `error_type: lease_exhausted`, same transaction); the worker fails a job at once for a missing or unstarted run.
 
+**Milestone 4, sandbox.** [ADR 0013](docs/adr/0013-sandbox.md), `docs/sandbox.md`.
+
+- Runtime: `--sandbox-runtime docker|gvisor` (`src/conductor/sandbox/factory.py`); gvisor adds `--runtime runsc` and fails clearly when runsc is not registered. No Firecracker (ADR 0013 says why).
+- Limits on every container (`sandbox/policy.py`): read-only root, writable workspace only, non-root, `--cap-drop ALL` (SETUID/SETGID only for the uid drop), no-new-privileges, pids, memory with no swap, CPU, `--ulimit fsize`, per-call timeout.
+- Egress: none by default; `--allow-host` (repeatable, stored on the run) puts sandboxes on an internal network whose only way out is a proxy (`sandbox/egress.py`, `egress_proxy.py`). Decisions are recorded on the Observation as `egress`.
+- Warm pool (`sandbox/pool.py`, `CONDUCTOR_SANDBOX_POOL`, default 2): started containers, one `docker exec` per call, one fresh container per call, background refill, orphan cleanup by owner label.
+- `browser` tool (opt-in `--browser`): Playwright in `docker/browser.Dockerfile` (arm64 + amd64), steps goto/click/fill/text/screenshot, schema `schemas/tools/browser.json`.
+- Tests: `tests/test_sandbox_security.py` (parametrized over available runtimes), `tests/test_browser_tool.py`. Benches: `conductor bench warm-start`, `conductor bench load`.
+- Carry-over from M3: CI pytest runs `-m "not live"`; the test env clears the openai_compat variables; MCP `start_run` needs both prices or neither; `POST /runs` returns 400 for an unpriced model.
+
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
 - Provider request shapes are pinned by hand-written fixtures. No live call has been made in this repo's tests or CI; the `live` tests are opt-in and cost money.
 - No price rows for OpenAI or Gemini models: every such run needs `--price-in` and `--price-out`.
 - The API has no authentication. It binds to localhost.
-- No gVisor/Firecracker, warm pool, or Playwright tool.
+- No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
+- Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
 - No Grafana, Tempo, or Prometheus. No run diffs in the viewer.
 - No real SWE-bench score, no trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
@@ -129,10 +140,12 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 - Chaos: 20/20 seeded `kill -9` runs with zero lost steps.
 - Replay determinism: 20/20 recorded fake-provider runs with identical state hashes (`evals/replay-determinism.json`, `uv run conductor replay-suite --n 20`).
 - Worker-kill chaos through the API: 20/20 seeded worker SIGKILLs resumed by a second worker, 2 attempts each, zero lost or duplicated steps (`evals/chaos-worker.json`, `CHAOS_MODE=worker CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh`).
+- Warm start, Apple M2 (8 cores, 8 GiB), macOS, Docker Desktop 29.10.1, docker runtime, n=50: no-op tool call cold p50 301.4 ms / p95 315.6 ms, warm pool p50 229.6 ms / p95 242.3 ms (`evals/warm-start.json`, `uv run conductor bench warm-start --n 50 --runtime docker`).
+- Load, same machine: 100/100 fake-provider runs through the API with 4 workers, 0 failed, 0 lost or duplicated steps, 68.16 runs/s, run latency p50 616.7 ms / p95 972.1 ms (`evals/load.json`, `uv run conductor bench load --runs 100 --workers 4`).
 
 ### CI today
 
-`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox image build, pytest (the `live` tests skip there: no keys), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds and typechecks `viewer/`. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds and typechecks `viewer/`. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
 
 ### Verify on the Mac
 
@@ -148,6 +161,9 @@ uv run conductor eval run --provider fake --model fake-model --sandbox docker --
 uv run conductor eval compare evals/baseline.json EVAL_JSON
 CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh
 uv run conductor replay-suite --n 20
+docker build -t conductor-browser:local -f docker/browser.Dockerfile docker
+uv run pytest -m "not live" tests/test_sandbox_security.py tests/test_browser_tool.py
+uv run conductor bench warm-start --n 50 --runtime docker
 ```
 
 `EVAL_JSON` is the `json:` path the eval run prints. For the API (stop any running worker before `uv run pytest` and before worker chaos):
@@ -164,9 +180,10 @@ uv run conductor worker --id w1 --concurrency 2
 uv run conductor run --provider fake --model fake-model "Create hello.txt"
 uv run conductor show RUN_ID
 CHAOS_MODE=worker CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh
+uv run conductor bench load --runs 100 --workers 4
 ```
 
-Run the worker in one terminal and `run` and `show` in a second. Stop the worker (Ctrl-C) before the chaos line. For the viewer:
+Run the worker in one terminal and `run` and `show` in a second. Stop the worker (Ctrl-C) before the chaos and load lines; both need an empty queue. For the viewer:
 
 ```zsh
 cd viewer
@@ -184,9 +201,9 @@ On macOS, `tests/test_docker.py::test_disk_fill_is_contained` fails because `mkf
 In order. One PR each. Each needs Vijay's merge.
 
 1. **Evals**: done (PR #7).
-2. **Architecture switch**: superseding ADR; TypeScript API + orchestrator; Postgres `SKIP LOCKED` queue with Python workers; CLI through the API; property and contract tests; replay-determinism suite in CI.
-3. **Router**: OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
-4. **Sandbox**: gVisor or Firecracker, limits, allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
+2. **Architecture switch**: done (PR #9). Superseding ADR; TypeScript API + orchestrator; Postgres `SKIP LOCKED` queue with Python workers; CLI through the API; property and contract tests; replay-determinism suite in CI.
+3. **Router**: done (PR #10). OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
+4. **Sandbox**: done (this PR, `m4-sandbox`). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: OTel to Grafana + Tempo + Prometheus, a Grafana screenshot, viewer run diffs.
 6. **COSTS MONEY**: real SWE-bench Lite pass@1 with 95% CI over 3+ seeds.
 7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.
@@ -201,8 +218,8 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 | --- | --- |
 | Replay determinism | 100% identical state on 20 recorded runs (`evals/replay-determinism.json`) |
 | Crash recovery | 0 lost steps across 20 worker kills (`evals/chaos-worker.json`) |
-| Warm start | p50 under X ms |
-| Concurrency | N runs on one INSTANCE_TYPE node |
+| Warm start | p50 229.6 ms with the warm pool vs 301.4 ms cold, no-op tool call, Apple M2 + Docker Desktop (`evals/warm-start.json`) |
+| Concurrency | 100 runs, 4 workers, 0 lost steps, 68.16 runs/s on an Apple M2 laptop (`evals/load.json`); cloud INSTANCE_TYPE node not measured |
 | Agent quality | SWE-bench Lite pass@1 with 95% CI, 3+ seeds |
 | RL gain | held-out A% to B% with CI |
 

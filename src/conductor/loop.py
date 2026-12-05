@@ -209,6 +209,13 @@ def _drive(
     hooks: LoopHooks | None,
 ) -> RunState:
     with store.run_lock(run_id):
+        prepare = getattr(executor, "prepare", None)
+        if callable(prepare):
+            # Sandboxes start their warm pool and egress gateway here, so they
+            # are ready by the time the first model call asks for a tool.
+            opening = fold(store.load_events(run_id))
+            if opening.workspace:
+                prepare(Path(opening.workspace), env)
         while True:
             state = fold(store.load_events(run_id))
             if state.status != "running":
@@ -493,6 +500,11 @@ def _apply_tool(
                         "output": result.output,
                         "is_error": result.is_error,
                         "duration_ms": duration_ms,
+                        **(
+                            {"egress": [dict(item) for item in result.egress]}
+                            if result.egress
+                            else {}
+                        ),
                     },
                 ),
             ],

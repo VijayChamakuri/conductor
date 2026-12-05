@@ -39,10 +39,12 @@ jobs:
         run: uv run mypy
       - name: Build sandbox image
         run: docker build -t conductor-sandbox:local docker
-      - name: Test
-        run: uv run pytest
+      - name: Build browser image
+        run: docker build -t conductor-browser:local -f docker/browser.Dockerfile docker
+      - name: Test (includes the sandbox security and browser tests on the docker runtime)
+        run: uv run pytest -m "not live"
       - name: Property tests (fold and replay on generated and recorded runs)
-        run: uv run pytest -q tests/test_fold.py tests/test_fold_recorded.py
+        run: uv run pytest -q -m "not live" tests/test_fold.py tests/test_fold_recorded.py
       - name: Replay determinism
         run: uv run conductor replay-suite --n 20 --results-dir results
       - name: Schema contracts are current
@@ -133,9 +135,71 @@ jobs:
       - name: End to end through the API (CLI, two workers, worker-kill chaos)
         env:
           CONDUCTOR_E2E_REQUIRED: "1"
-        run: uv run pytest -q tests/test_api_e2e.py
+        run: uv run pytest -q -m "not live" tests/test_api_e2e.py
       - name: Worker-kill chaos through the API
         run: CHAOS_MODE=worker CHAOS_N=4 CHAOS_COVER=1 ./scripts/chaos.sh
       - name: API log
         if: always()
         run: tail -n 200 api.log || true
+
+  # gVisor is Linux only, so it is verified here rather than on the Mac.
+  # Its warm-start numbers are uploaded as an artifact; they are CI-runner
+  # numbers, not headline results.
+  sandbox-gvisor:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
+      CONDUCTOR_PROVIDER: fake
+      CONDUCTOR_MODEL: fake-model
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install runsc from the official gVisor apt repository
+        run: |
+          set -euo pipefail
+          curl -fsSL https://gvisor.dev/archive.key | sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" | sudo tee /etc/apt/sources.list.d/gvisor.list
+          sudo apt-get update
+          sudo apt-get install -y runsc
+      - name: Register runsc with Docker
+        run: |
+          set -euo pipefail
+          sudo runsc install
+          sudo systemctl restart docker
+          docker info --format '{{json .Runtimes}}' | grep -q runsc
+          docker run --rm --runtime=runsc hello-world
+      # Started here, not under `services:`: registering runsc restarts the
+      # Docker daemon, which would kill a service container.
+      - name: Start Postgres after the Docker restart
+        run: |
+          set -euo pipefail
+          docker run -d --name conductor-postgres \
+            -e POSTGRES_USER=conductor -e POSTGRES_PASSWORD=conductor -e POSTGRES_DB=conductor \
+            -p 5432:5432 pgvector/pgvector:pg16
+          for _ in $(seq 1 60); do
+            if docker exec conductor-postgres pg_isready -h 127.0.0.1 -U conductor -d conductor; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs conductor-postgres
+          exit 1
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --all-groups --frozen
+      - name: Build sandbox image
+        run: docker build -t conductor-sandbox:local docker
+      - name: Sandbox security tests under gVisor
+        env:
+          CONDUCTOR_TEST_RUNTIMES: gvisor
+        run: uv run pytest -m "not live" -v tests/test_sandbox_security.py
+      - name: Warm-start bench under gVisor
+        run: uv run conductor bench warm-start --n 20 --runtime gvisor --output results/warm-start-gvisor.json
+      - name: Upload the gVisor warm-start JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: warm-start-gvisor
+          path: results/warm-start-gvisor.json
+          if-no-files-found: ignore

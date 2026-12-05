@@ -156,3 +156,18 @@ def test_protocol_details(settings: Settings) -> None:
     assert server.handle({"_parse_error": True})["error"]["code"] == -32700  # type: ignore[index]
     unknown = server.call("nope", {})
     assert unknown["isError"] is True
+
+
+def test_start_run_needs_both_prices_or_neither(client: McpStdioClient, api: StubApi) -> None:
+    for half in ({"price_in": 1}, {"price_out": 1}):
+        refused = client.call("start_run", {"task": "x", "model": "openai:any-model", **half})
+        assert refused.is_error
+        assert "price_in and price_out go together" in refused.output
+    assert api.created == []
+    priced = _call(
+        client,
+        "start_run",
+        {"task": "x", "model": "openai:any-model", "price_in": 1, "price_out": 2},
+    )
+    assert priced["status"] == "running"
+    assert api.created[0]["price"] == {"input_per_million": "1", "output_per_million": "2"}

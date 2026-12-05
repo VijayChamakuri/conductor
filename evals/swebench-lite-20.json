@@ -1,0 +1,81 @@
+{
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "sampling_seed": 1,
+  "instance_ids": [
+    "django__django-14017",
+    "sympy__sympy-22840",
+    "django__django-12284",
+    "matplotlib__matplotlib-23987",
+    "django__django-13660",
+    "sympy__sympy-15609",
+    "sympy__sympy-12481",
+    "sympy__sympy-13915",
+    "scikit-learn__scikit-learn-13497",
+    "django__django-16229",
+    "django__django-13158",
+    "sympy__sympy-15011",
+    "django__django-11179",
+    "scikit-learn__scikit-learn-14894",
+    "sphinx-doc__sphinx-8721",
+    "astropy__astropy-14182",
+    "sympy__sympy-12419",
+    "matplotlib__matplotlib-25311",
+    "django__django-16910",
+    "django__django-13315"
+  ],
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "bootstrap": {
+    "resamples": 10000,
+    "seed": 1
+  },
+  "models": {
+    "gemini": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "status": "pending"
+    },
+    "anthropic": {
+      "provider": "anthropic",
+      "model": "claude-haiku-5-5",
+      "status": "pending"
+    }
+  },
+  "wiring_smoke": {
+    "model": "gemini-3.5-flash-lite",
+    "git_sha": "1a0ee9bb2e2bdb3a277ccc65e965497c10a63a49",
+    "started_at": "2026-12-05T11:00:50.635198+00:00",
+    "attempts": [
+      {
+        "instance_id": "django__django-14017",
+        "run_id": "f16a5a68-5273-5d09-99ab-1362067b44ab",
+        "seed": 1,
+        "started_at": "2026-12-05T11:00:53.653960+00:00",
+        "finished_at": "2026-12-05T11:00:56.890425+00:00",
+        "status": "completed",
+        "wall_seconds": 3.236465,
+        "model_calls": 1,
+        "requests": [
+          {
+            "status": "reported",
+            "started_at": "2026-12-05T11:00:53.792250+00:00",
+            "input_tokens": 3597,
+            "output_tokens": 353,
+            "cost_usd": "0",
+            "ceiling_usd": "0"
+          }
+        ],
+        "cost_usd": "0",
+        "unreported_cost_ceiling_usd": "0",
+        "list_price_equivalent_usd": "0.0019616",
+        "resolved": false,
+        "harness_status": "unresolved"
+      }
+    ]
+  }
+}

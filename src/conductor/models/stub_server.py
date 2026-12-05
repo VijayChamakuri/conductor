@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import threading
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -63,14 +64,27 @@ def scripted_completion(body: dict[str, Any]) -> dict[str, Any]:
 class StubServer:
     """Run the stub on a background thread. `requests` holds every body received."""
 
-    def __init__(self, port: int = 0) -> None:
+    def __init__(
+        self, port: int = 0, *, gemini_responses: list[tuple[int, dict[str, Any]]] | None = None
+    ) -> None:
         self.requests: list[dict[str, Any]] = []
         stub = self
+        gemini_script = deque(gemini_responses or ())
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 length = int(self.headers.get("content-length") or 0)
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if self.path.startswith("/v1beta/models/") and self.path.endswith(
+                    ":generateContent"
+                ):
+                    stub.requests.append(body)
+                    if gemini_script:
+                        status, response = gemini_script.popleft()
+                        self._send(status, response)
+                    else:
+                        self._send(500, {"error": {"message": "Gemini stub script exhausted"}})
+                    return
                 if self.path.rstrip("/") != "/v1/chat/completions":
                     self._send(404, {"error": {"message": f"no route {self.path}"}})
                     return

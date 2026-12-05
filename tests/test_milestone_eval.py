@@ -25,7 +25,7 @@ def _scripted(task, _attempt, _settings):  # type: ignore[no-untyped-def]
 
 def test_pinned_subset_estimate_does_not_call_a_model() -> None:
     payload = estimate_subset()
-    assert payload["instances"] == 10
+    assert payload["instances"] == 20
     assert payload["model"] == "claude-haiku-5-5"
     assert float(str(payload["usd_ceiling"])) > 0
 

@@ -1,0 +1,51 @@
+{
+  "campaign_id": "fba3e461-6889-4c0f-93c7-94075abd7dbe",
+  "git_sha": "1a0ee9bb2e2bdb3a277ccc65e965497c10a63a49",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "model": "gemini-3.5-flash-lite",
+  "config": {
+    "provider": "gemini",
+    "instances": 1,
+    "seeds": 1,
+    "cap": "0",
+    "quota": {
+      "rpm": 15,
+      "tpm": 250000,
+      "rpd": 500
+    },
+    "smoke": true,
+    "context": [
+      "django/db/models/query_utils.py"
+    ]
+  },
+  "started_at": "2026-12-05T11:00:50.635198+00:00",
+  "seed": 1,
+  "attempts": [
+    {
+      "instance_id": "django__django-14017",
+      "run_id": "f16a5a68-5273-5d09-99ab-1362067b44ab",
+      "seed": 1,
+      "started_at": "2026-12-05T11:00:53.653960+00:00",
+      "finished_at": "2026-12-05T11:00:56.890425+00:00",
+      "status": "completed",
+      "wall_seconds": 3.236465,
+      "model_patch": "diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py\nindex 0368b6a32d..3e53610991 100644\n--- a/django/db/models/query_utils.py\n+++ b/django/db/models/query_utils.py\n@@ -75,9 +75,15 @@ class Q(tree.Node):\n     def __or__(self, other):\n         return self._combine(other, self.OR)\n \n+    def __ror__(self, other):\n+        return self._combine(other, self.OR)\n+\n     def __and__(self, other):\n         return self._combine(other, self.AND)\n \n+    def __rand__(self, other):\n+        return self._combine(other, self.AND)\n+\n     def __invert__(self):\n         obj = type(self)()\n         obj.add(self, self.AND)\n",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:00:53.792250+00:00",
+          "input_tokens": 3597,
+          "output_tokens": 353,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0019616"
+    }
+  ]
+}

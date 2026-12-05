@@ -79,8 +79,10 @@ def test_timeout_kills_the_container(tmp_path: Path) -> None:
     )
     assert result.is_error
     assert "killed" in result.output
+    # Sandbox containers are `conductor-` plus 12 hex characters. Match only
+    # those, so the compose database `conductor-postgres-1` is not a leak.
     running = subprocess.run(
-        ["docker", "ps", "-q", "--filter", "name=conductor-"],
+        ["docker", "ps", "-q", "--filter", "name=^conductor-[0-9a-f]{12}$"],
         capture_output=True,
         text=True,
         check=False,

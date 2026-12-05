@@ -9,7 +9,9 @@ when `--provider fake` is set, and writes `hello.txt` as a stand-in task.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from threading import Lock
 from typing import Any
 
@@ -42,6 +44,27 @@ DEFAULT_SCRIPT: tuple[ScriptStep, ...] = (
     ),
     ScriptStep(answer="Wrote hello.txt in the workspace."),
 )
+
+
+def load_script(path: Path) -> tuple[ScriptStep, ...]:
+    """A script file in the eval gold.json format: [{"tool", "arguments"} | {"answer"}].
+
+    `CONDUCTOR_FAKE_SCRIPT` points the fake provider at one, for a
+    deterministic demo of a tool the built-in script does not call.
+    """
+
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, list) or not raw:
+        raise ValueError(f"{path} must be a non-empty JSON list")
+    steps: list[ScriptStep] = []
+    for item in raw:
+        if "answer" in item:
+            steps.append(ScriptStep(answer=str(item["answer"])))
+        else:
+            steps.append(
+                ScriptStep(tool_name=str(item["tool"]), arguments=dict(item.get("arguments") or {}))
+            )
+    return tuple(steps)
 
 
 @dataclass

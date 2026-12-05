@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from conductor.config import Settings
+from conductor.config import Settings, parse_hosts
 from conductor.fold import RunState, fold
 from conductor.loop import LoopHooks, continue_run
 from conductor.mcp.executor import McpToolExecutor
@@ -57,6 +57,10 @@ def with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:
         fallback=str(config.get("fallback") or ""),
         mcp_command=str(config.get("mcp_command") or ""),
         retry_attempts=int(config.get("retry_attempts") or settings.retry_attempts),
+        sandbox_runtime=str(config.get("sandbox_runtime") or settings.sandbox_runtime),
+        allow_hosts=parse_hosts(config.get("allow_hosts") or []),
+        sandbox_timeout=float(config.get("sandbox_timeout") or settings.sandbox_timeout),
+        sandbox_browser=bool(config.get("sandbox_browser", settings.sandbox_browser)),
     )
 
 

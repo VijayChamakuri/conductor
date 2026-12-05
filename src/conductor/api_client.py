@@ -79,6 +79,10 @@ def run_spec(settings: Settings, task: str) -> dict[str, Any]:
         "retry_attempts": settings.retry_attempts,
         "price": settings.price_payload(),
         "response_schema": settings.response_schema,
+        "sandbox_runtime": settings.sandbox_runtime,
+        "allow_hosts": list(settings.allow_hosts),
+        "sandbox_timeout": settings.sandbox_timeout,
+        "sandbox_browser": settings.sandbox_browser,
         # Absolute, so the worker writes where this shell expects regardless
         # of the worker's own working directory.
         "workspace_root": str(settings.workspace_root.resolve()),

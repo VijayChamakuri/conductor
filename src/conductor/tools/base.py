@@ -20,6 +20,9 @@ from conductor.messages import ToolSpec
 class ToolResult:
     output: str
     is_error: bool
+    # Egress decisions the sandbox's proxy made during this call: host, port,
+    # method, allowed. Recorded on the Observation. Never paths or bodies.
+    egress: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass

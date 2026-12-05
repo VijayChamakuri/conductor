@@ -61,6 +61,11 @@ exclude = ["evaldata/", "swebench/fixture_repo/", "retrieval/corpus/"]
 module = "jsonschema"
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# Installed only in the browser sandbox image (docker/browser.Dockerfile).
+module = ["playwright", "playwright.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

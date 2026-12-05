@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import uuid
 
-from conductor.sandbox.docker_exec import ensure_sandbox_image
+from conductor.sandbox.images import ensure_sandbox_image
 
 FIXTURE_URL = "http://fixture:8080"
 _PROBE_SECONDS = 10.0
@@ -142,7 +142,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         body = ROUTES[self.path].encode("utf-8")
         self.send_response(200)
-        self.send_header("content-type", "text/plain; charset=utf-8")
+        kind = "text/html" if self.path.endswith(".html") else "text/plain"
+        self.send_header("content-type", kind + "; charset=utf-8")
         self.send_header("content-length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)

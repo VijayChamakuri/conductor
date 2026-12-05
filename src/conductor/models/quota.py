@@ -17,6 +17,7 @@ if TYPE_CHECKING:
 
 # https://ai.google.dev/gemini-api/docs/models
 GEMINI_FLASH_LITE = "gemini-3.5-flash-lite"
+GEMINI_31_FLASH_LITE = "gemini-3.1-flash-lite"
 PACIFIC = ZoneInfo("America/Los_Angeles")
 
 

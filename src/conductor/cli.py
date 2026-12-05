@@ -764,6 +764,7 @@ def eval_run(
 @swe_app.command("estimate")
 def swebench_estimate(
     provider: Annotated[str, typer.Option()] = "anthropic",
+    model: Annotated[str | None, typer.Option()] = None,
     instances: Annotated[int, typer.Option()] = 20,
     seeds: Annotated[int, typer.Option()] = 3,
     rpd: Annotated[int, typer.Option()] = 500,
@@ -771,7 +772,9 @@ def swebench_estimate(
 ) -> None:
     """Print the request projection or dollar ceiling without calling a model."""
     try:
-        plan = estimate_subset(provider, instances=instances, seeds=seeds, quota=Quota(rpd=rpd))
+        plan = estimate_subset(
+            provider, model=model, instances=instances, seeds=seeds, quota=Quota(rpd=rpd)
+        )
         if eval_max_dollars is not None:
             check_cap(plan, Decimal(eval_max_dollars))
         typer.echo(format_estimate(plan))
@@ -783,6 +786,7 @@ def swebench_estimate(
 def swebench_generate(
     output_dir: Annotated[Path, typer.Option(help="Campaign directory. Reuse it to resume.")],
     provider: Annotated[str, typer.Option()],
+    model: Annotated[str | None, typer.Option()] = None,
     instances: Annotated[int, typer.Option()] = 20,
     seeds: Annotated[int, typer.Option()] = 3,
     eval_max_dollars: Annotated[str | None, typer.Option()] = None,
@@ -811,6 +815,7 @@ def swebench_generate(
             Quota(rpm, tpm, rpd),
             smoke,
             tuple(context or ()),
+            model=model,
         )
         finished = generate(settings, configuration, output_dir, wait=wait, say=typer.echo)
     except (ValueError, InvalidOperation, BlockingIOError) as exc:

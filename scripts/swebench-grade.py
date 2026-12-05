@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from conductor.swebench.estimate import MODELS
+from conductor.swebench.estimate import SUPPORTED_MODELS
 from conductor.swebench.generate import write_json
 from conductor.swebench.subset import DATASET, REVISION, SPLIT, load_dataset, load_pinned
 
@@ -43,7 +43,8 @@ def main() -> None:
     if len(ids) != len(rows) or not ids <= {item.instance_id for item in load_pinned()}:
         parser.error("predictions must contain distinct pinned instances")
     models = {row["model_name_or_path"] for row in rows}
-    if len(models) != 1 or not models <= set(MODELS.values()):
+    supported = {model for ids in SUPPORTED_MODELS.values() for model in ids}
+    if len(models) != 1 or not models <= supported:
         parser.error("a predictions file must contain one Milestone 6 model")
 
     output = args.output.resolve()

@@ -8,6 +8,7 @@ import os
 import random
 import subprocess
 import time
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
@@ -36,8 +37,7 @@ from conductor.swebench.estimate import (
     estimate_subset,
 )
 from conductor.swebench.requests import (
-    GEMINI_LIST_INPUT,
-    GEMINI_LIST_OUTPUT,
+    GEMINI_LIST_PRICES,
     MeteredProvider,
     RequestLedger,
 )
@@ -62,11 +62,13 @@ class Generation:
     quota: Quota
     smoke: bool = False
     context: tuple[str, ...] = ()
+    model: str | None = None
 
     @property
     def plan(self) -> dict[str, Any]:
         plan = estimate_subset(
             self.provider,
+            model=self.model,
             instances=self.instances,
             seeds=self.seeds,
             quota=self.quota,
@@ -211,15 +213,17 @@ def _model(
     )
 
 
-def _actual_usage(store: Store, run_id: UUID, provider: str) -> dict[str, Any]:
+def _actual_usage(store: Store, run_id: UUID, model: str) -> dict[str, Any]:
     requests = RequestLedger(store, run_id).results()
     reported = sum((row["cost_usd"] or Decimal(0) for row in requests), Decimal(0))
     unknown = sum((row["ceiling_usd"] for row in requests if row["cost_usd"] is None), Decimal(0))
     equivalent = None
-    if provider == "gemini" and all(row["status"] in {"reported", "rejected"} for row in requests):
+    rates = GEMINI_LIST_PRICES.get(model)
+    if rates and all(row["status"] in {"reported", "rejected"} for row in requests):
+        input_price, output_price = rates
         equivalent = (
-            sum((row["input_tokens"] or 0) for row in requests) * GEMINI_LIST_INPUT
-            + sum((row["output_tokens"] or 0) for row in requests) * GEMINI_LIST_OUTPUT
+            sum((row["input_tokens"] or 0) for row in requests) * input_price
+            + sum((row["output_tokens"] or 0) for row in requests) * output_price
         ) / Decimal(1_000_000)
     return {
         "model_calls": len(requests),
@@ -272,6 +276,30 @@ def _prepare_attempt(
     return workspace, repo
 
 
+PREDICTION_END_REASONS = frozenset({"finished", "step_budget", "token_budget", "time_budget"})
+_BUDGET_END_REASONS = {
+    "max_steps": "step_budget",
+    "max_tokens": "token_budget",
+    "max_dollars": "token_budget",  # A priced input/output token limit.
+    "max_wall_seconds": "time_budget",
+}
+
+
+def _attempt_end_reason(
+    status: str, budget_reason: str | None, error_type: str | None
+) -> tuple[str, str | None]:
+    if status == "completed":
+        return "finished", None
+    if status == "budget_exceeded":
+        assert budget_reason is not None
+        return _BUDGET_END_REASONS[budget_reason], budget_reason
+    if error_type == "model_call_budget":
+        return "step_budget", error_type
+    if error_type == "model_request_budget":
+        return "token_budget", "max_dollars"
+    return "provider_error", error_type
+
+
 def _attempt(
     store: Store,
     settings: Settings,
@@ -280,7 +308,7 @@ def _attempt(
     instance: PinnedInstance,
     row: dict[str, Any],
     run_id: UUID,
-) -> dict[str, Any] | datetime | None:
+) -> dict[str, Any] | None:
     workspace, repo = _prepare_attempt(store, settings, config, row, instance, run_id)
     owner = f"swebench-{uuid4().hex}"
     runqueue.recover_eval(store, run_id)
@@ -296,32 +324,39 @@ def _attempt(
 
     jobs = runqueue.jobs_for_run(store, run_id)
     current = jobs[-1]
-    if current["state"] == "queued" and isinstance(resume_at := current["not_before"], datetime):
-        return resume_at
-    if current["state"] in {"queued", "running"}:
+    resume_at = current["not_before"] if current["state"] == "queued" else None
+    if current["state"] in {"queued", "running"} and resume_at is None:
         return None
+
     events = store.load_events(run_id)
     state = fold(events)
     first, last = events[0].created_at, events[-1].created_at
     assert first is not None and last is not None
-    patch = (
-        state.final_answer or "" if config.smoke else _patch(workspace, repo, instance.base_commit)
-    )
-    if config.smoke:
-        if "diff --git " in patch:
-            patch = patch[patch.index("diff --git ") :].split("\n```", 1)[0].rstrip() + "\n"
+    patch = ""
+    if resume_at is not None:
+        end_reason, detail = "quota_paused", None
+    else:
+        error_type = events[-1].payload.get("error_type")
+        end_reason, detail = _attempt_end_reason(state.status, state.budget_reason, error_type)
+        if config.smoke:
+            answer = state.final_answer or ""
+            if "diff --git " in answer:
+                patch = answer[answer.index("diff --git ") :].split("\n```", 1)[0].rstrip() + "\n"
         else:
-            patch = ""
+            patch = _patch(workspace, repo, instance.base_commit)
     return {
         "instance_id": instance.instance_id,
         "run_id": str(run_id),
         "seed": seed,
         "started_at": first,
-        "finished_at": last,
+        "finished_at": last if resume_at is None else None,
         "status": state.status if state.status != "running" else current["state"],
+        "end_reason": end_reason,
+        "reason_detail": detail,
+        "resume_at": resume_at,
         "wall_seconds": (last - first).total_seconds(),
         "model_patch": _safe_patch(patch, settings),
-        **_actual_usage(store, run_id, config.provider),
+        **_actual_usage(store, run_id, settings.model),
     }
 
 
@@ -342,10 +377,10 @@ def _settings_for_generation(base: Settings, config: Generation, plan: dict[str,
         mcp_command="",
         sandbox_runtime="docker",
         max_dollars=RUN_CAP,
-        max_wall_seconds=120,
-        max_tokens=50_000,
+        max_wall_seconds=plan["max_wall_seconds"],
+        max_tokens=plan["max_tokens"],
         max_steps=plan["max_steps"],
-        max_output_tokens=4096 if config.smoke else 1024,
+        max_output_tokens=plan["max_output_tokens"],
         fallback="",
         temperature=0,
         thinking="disabled",
@@ -372,6 +407,48 @@ def generate(
         return _generate(settings, config, output, plan, wait=wait, say=say)
 
 
+def _write_seed(
+    directory: Path, meta: dict[str, Any], seed: int, attempts: list[dict[str, Any]]
+) -> None:
+    end_reasons = Counter(row["end_reason"] for row in attempts)
+    write_json(
+        directory / "generation.json",
+        {**meta, "seed": seed, "end_reasons": dict(end_reasons), "attempts": attempts},
+    )
+    predictions = []
+    metadata = []
+    for row in attempts:
+        included = row["end_reason"] in PREDICTION_END_REASONS
+        patch = row["model_patch"]
+        if included:
+            predictions.append(
+                {
+                    "instance_id": row["instance_id"],
+                    "model_name_or_path": meta["model"],
+                    "model_patch": patch,
+                }
+            )
+        metadata.append(
+            {
+                "instance_id": row["instance_id"],
+                "run_id": row["run_id"],
+                "end_reason": row["end_reason"],
+                "reason_detail": row["reason_detail"],
+                "resume_at": row["resume_at"],
+                "patch_bytes": len(patch.encode("utf-8")),
+                "included": included,
+            }
+        )
+    _write(
+        directory / "predictions.jsonl",
+        "".join(json.dumps(row) + "\n" for row in predictions),
+    )
+    write_json(
+        directory / "predictions.meta.json",
+        {"model": meta["model"], "seed": seed, "attempts": metadata},
+    )
+
+
 def _generate(
     settings: Settings,
     config: Generation,
@@ -387,15 +464,28 @@ def _generate(
         row = rows[instance.instance_id]
         if (row["repo"], row["base_commit"]) != (instance.repo, instance.base_commit):
             raise ValueError("pinned dataset checkout metadata mismatch")
-    if config.smoke and any((output / "seed-1").glob("predictions.jsonl")):
-        say("Smoke predictions already exist.")
-        return True
     manifest = output / "campaign.json"
-    inputs = json.loads(json.dumps(asdict(config), default=_json_default))
+    inputs = json.loads(
+        json.dumps({**asdict(config), "model": plan["model"]}, default=_json_default)
+    )
+    limits = {
+        key: plan[key]
+        for key in (
+            "max_steps",
+            "max_tokens",
+            "max_output_tokens",
+            "max_wall_seconds",
+            "retry_attempts",
+        )
+    }
     if manifest.exists():
         meta = json.loads(manifest.read_text(encoding="utf-8"))
-        if meta["config"] != inputs or meta["dataset_revision"] != REVISION:
-            raise ValueError("campaign parameters changed; resume with the original options")
+        if (
+            meta["config"] != inputs
+            or meta["dataset_revision"] != REVISION
+            or meta.get("limits") != limits
+        ):
+            raise ValueError("campaign parameters differ; use a new campaign directory")
     else:
         meta = {
             "campaign_id": str(uuid4()),
@@ -405,6 +495,7 @@ def _generate(
             "split": SPLIT,
             "model": plan["model"],
             "config": inputs,
+            "limits": limits,
             "started_at": utcnow().isoformat(),
         }
         write_json(manifest, meta)
@@ -420,11 +511,14 @@ def _generate(
             if existing.exists()
             else []
         )
-        done = {item["instance_id"] for item in attempts}
+        outcomes = {row["instance_id"]: row for row in attempts}
+        if existing.exists():
+            _write_seed(directory, meta, seed, list(outcomes.values()))
         queue = list(pinned)
         random.Random(seed).shuffle(queue)
         for instance in queue:
-            if instance.instance_id in done:
+            previous = outcomes.get(instance.instance_id)
+            if previous is not None and previous["end_reason"] != "quota_paused":
                 continue
             run_id = uuid5(namespace, f"{seed}:{instance.instance_id}")
             trial = replace(settings, cache_salt=str(run_id))
@@ -432,31 +526,22 @@ def _generate(
                 result = _attempt(
                     store, trial, config, seed, instance, rows[instance.instance_id], run_id
                 )
-                if isinstance(result, dict):
-                    attempts.append(result)
-                    write_json(existing, {**meta, "seed": seed, "attempts": attempts})
-                    say(
-                        f"seed {seed} · {instance.instance_id} · "
-                        f"{result['model_calls']} model calls"
-                    )
-                    break
-                if isinstance(result, datetime):
-                    say(f"Daily quota exhausted. Job is queued for {result.isoformat()}.")
-                    if not wait:
-                        return False
-                    time.sleep(max(0.1, min(60, (result - utcnow()).total_seconds())))
-                else:
+                if result is None:
                     time.sleep(1)
-        predictions = [
-            {
-                "instance_id": attempt["instance_id"],
-                "model_name_or_path": plan["model"],
-                "model_patch": attempt["model_patch"],
-            }
-            for attempt in attempts
-        ]
-        _write(
-            directory / "predictions.jsonl", "".join(json.dumps(row) + "\n" for row in predictions)
-        )
+                    continue
+                outcomes[instance.instance_id] = result
+                _write_seed(directory, meta, seed, list(outcomes.values()))
+                patch_bytes = len(result["model_patch"].encode("utf-8"))
+                say(
+                    f"seed {seed} · {instance.instance_id} · {result['end_reason']} · "
+                    f"{patch_bytes} patch bytes · {result['model_calls']} model calls"
+                )
+                if result["end_reason"] != "quota_paused":
+                    break
+                resume_at = result["resume_at"]
+                say(f"Daily quota exhausted. Job is queued for {resume_at.isoformat()}.")
+                if not wait:
+                    return False
+                time.sleep(max(0.1, min(60, (resume_at - utcnow()).total_seconds())))
         say(f"predictions: {directory / 'predictions.jsonl'}")
     return True

@@ -8,6 +8,7 @@ started with even if the operator's shell has changed.
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
@@ -74,6 +75,16 @@ class Settings:
     price_out: Decimal | None = None
     # JSON Schema the final answer must match. Stored on RunStarted.
     response_schema: dict[str, Any] | None = None
+    # Sandbox (ADR 0013). docker or gvisor (docker --runtime=runsc).
+    sandbox_runtime: str = "docker"
+    # Hostnames the egress proxy lets a sandbox reach. Empty: no egress.
+    allow_hosts: tuple[str, ...] = ()
+    # Idle containers kept started per image. 0 turns the warm pool off.
+    sandbox_pool: int = 2
+    # Wall-time ceiling for one tool call in the sandbox, in seconds.
+    sandbox_timeout: float = 60.0
+    # Offer the Playwright `browser` tool (needs the browser image).
+    sandbox_browser: bool = False
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -130,6 +141,15 @@ class Settings:
             retry_attempts=_int(env, "CONDUCTOR_RETRY_ATTEMPTS", 3, minimum=1),
             price_in=_optional_decimal(env, "CONDUCTOR_PRICE_IN"),
             price_out=_optional_decimal(env, "CONDUCTOR_PRICE_OUT"),
+            sandbox_runtime=_choice(
+                env.get("CONDUCTOR_SANDBOX_RUNTIME", "docker"),
+                {"docker", "gvisor"},
+                "CONDUCTOR_SANDBOX_RUNTIME",
+            ),
+            allow_hosts=parse_hosts(env.get("CONDUCTOR_ALLOW_HOSTS", "")),
+            sandbox_pool=_int(env, "CONDUCTOR_SANDBOX_POOL", 2, minimum=0),
+            sandbox_timeout=_float(env, "CONDUCTOR_SANDBOX_TIMEOUT", 60.0),
+            sandbox_browser=_bool(env, "CONDUCTOR_SANDBOX_BROWSER", False),
         )
 
     def public_dict(self) -> dict[str, object]:
@@ -153,6 +173,10 @@ class Settings:
             "fallback": self.fallback,
             "mcp_command": self.mcp_command,
             "retry_attempts": self.retry_attempts,
+            "sandbox_runtime": self.sandbox_runtime,
+            "allow_hosts": list(self.allow_hosts),
+            "sandbox_timeout": self.sandbox_timeout,
+            "sandbox_browser": self.sandbox_browser,
         }
 
     def price_payload(self) -> dict[str, str] | None:
@@ -185,6 +209,24 @@ def load_dotenv(path: Path) -> None:
             value = value[1:-1]
         if key and key not in os.environ:
             os.environ[key] = value
+
+
+_HOST = re.compile(r"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
+
+
+def parse_hosts(raw: str | list[str] | tuple[str, ...]) -> tuple[str, ...]:
+    """Normalize an egress allowlist: lower-case hostnames, `*.suffix` allowed, sorted, unique."""
+
+    parts = raw.split(",") if isinstance(raw, str) else list(raw)
+    hosts: set[str] = set()
+    for part in parts:
+        host = part.strip().lower().rstrip(".")
+        if not host:
+            continue
+        if not _HOST.match(host):
+            raise ConfigError(f"--allow-host {part!r} is not a hostname (or *.domain)")
+        hosts.add(host)
+    return tuple(sorted(hosts))
 
 
 def _blank_to_none(value: str | None) -> str | None:

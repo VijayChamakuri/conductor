@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -45,7 +46,7 @@ from conductor.api_client import (
     run_spec,
 )
 from conductor.chaos import ChaosError, run_chaos, run_worker_chaos
-from conductor.config import PROVIDERS, ConfigError, Settings, load_dotenv
+from conductor.config import PROVIDERS, ConfigError, Settings, load_dotenv, parse_hosts
 from conductor.eval.compare import compare_files, write_baseline
 from conductor.eval.report import load_result, render_markdown, render_trace
 from conductor.eval.runner import EvalDatabaseError, run_eval
@@ -88,6 +89,10 @@ mcp_app = typer.Typer(
     add_completion=False, no_args_is_help=True, help="Conductor as an MCP server."
 )
 app.add_typer(mcp_app, name="mcp")
+bench_app = typer.Typer(
+    add_completion=False, no_args_is_help=True, help="$0 measurements, written as raw JSON."
+)
+app.add_typer(bench_app, name="bench")
 
 
 def main() -> None:
@@ -181,6 +186,21 @@ def run(
         str | None,
         typer.Option("--response-schema", help="JSON Schema file the final answer must match."),
     ] = None,
+    sandbox_runtime: Annotated[
+        str | None,
+        typer.Option("--sandbox-runtime", help="docker (default) or gvisor (Linux, runsc)."),
+    ] = None,
+    allow_host: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--allow-host",
+            help="Hostname the sandbox may reach through the egress proxy. Repeatable.",
+        ),
+    ] = None,
+    browser: Annotated[
+        bool | None,
+        typer.Option("--browser/--no-browser", help="Offer the Playwright browser tool."),
+    ] = None,
     direct: Annotated[bool, typer.Option("--direct", help=_DIRECT_HELP)] = False,
     wait: Annotated[float, typer.Option("--wait", help=_WAIT_HELP)] = 600.0,
 ) -> None:
@@ -201,6 +221,9 @@ def run(
         price_in=price_in,
         price_out=price_out,
         response_schema=response_schema,
+        sandbox_runtime=sandbox_runtime,
+        allow_hosts=allow_host,
+        browser=browser,
     )
     _check_runnable(settings)
     if not direct:
@@ -538,6 +561,75 @@ def mcp_serve() -> None:
     from conductor.mcp.server import main as serve
 
     serve(_settings())
+
+
+@bench_app.command("warm-start")
+def bench_warm_start(
+    n: Annotated[int, typer.Option("--n", help="Samples per mode.")] = 50,
+    runtime: Annotated[str, typer.Option("--runtime", help="docker or gvisor.")] = "docker",
+    output: Annotated[
+        str, typer.Option("--output", help="Where the JSON is written.")
+    ] = "evals/warm-start.json",
+) -> None:
+    """Tool-call latency of a no-op command, cold vs. the warm pool."""
+
+    from conductor.bench import BenchError, warm_start
+    from conductor.sandbox.factory import require_runtime
+
+    settings = _settings()
+    if runtime not in {"docker", "gvisor"}:
+        raise _fail("--runtime must be docker or gvisor")
+    try:
+        if runtime == "gvisor":
+            require_runtime("runsc")
+        result = warm_start(
+            n=n,
+            runtime=runtime,
+            output=Path(output),
+            command=["bench", "warm-start", "--n", str(n), "--runtime", runtime],
+            image=settings.sandbox_image,
+        )
+    except (BenchError, ConfigError, OSError, subprocess.CalledProcessError) as exc:
+        raise _fail(str(exc)) from exc
+    cold, warm = result["cold"], result["warm"]
+    typer.echo(f"runtime {runtime}  n {n}")
+    typer.echo(f"cold p50 {cold['p50_ms']} ms  p95 {cold['p95_ms']} ms")
+    typer.echo(f"warm p50 {warm['p50_ms']} ms  p95 {warm['p95_ms']} ms")
+    typer.echo(f"json: {result['json_path']}")
+
+
+@bench_app.command("load")
+def bench_load(
+    runs: Annotated[int, typer.Option("--runs", help="Fake-provider runs to submit.")] = 50,
+    workers: Annotated[int, typer.Option("--workers", help="Worker processes.")] = 4,
+    output: Annotated[
+        str, typer.Option("--output", help="Where the JSON is written.")
+    ] = "evals/load.json",
+) -> None:
+    """Submit N fake runs through the API to W workers; latency, throughput, no lost steps."""
+
+    from conductor.bench import BenchError, load
+
+    settings = _settings()
+    try:
+        result = load(
+            runs=runs,
+            workers=workers,
+            database_url=settings.database_url,
+            api=api_url(),
+            output=Path(output),
+            command=["bench", "load", "--runs", str(runs), "--workers", str(workers)],
+        )
+    except (BenchError, ChaosError, ApiError, psycopg.OperationalError, OSError) as exc:
+        raise _fail(str(exc)) from exc
+    latency = result["latency"] or {}
+    typer.echo(
+        f"runs {runs}  workers {workers}  completed {result['completed']}  "
+        f"failed {result['failed']}  lost 0  duplicated 0"
+    )
+    typer.echo(f"throughput {result['throughput_runs_per_s']} runs/s")
+    typer.echo(f"latency p50 {latency.get('p50_ms')} ms  p95 {latency.get('p95_ms')} ms")
+    typer.echo(f"json: {result['json_path']}")
 
 
 @db_app.command("init")
@@ -971,6 +1063,9 @@ def _settings(
     price_in: float | None = None,
     price_out: float | None = None,
     response_schema: str | None = None,
+    sandbox_runtime: str | None = None,
+    allow_hosts: list[str] | None = None,
+    browser: bool | None = None,
 ) -> Settings:
     try:
         settings = Settings.from_env()
@@ -999,6 +1094,19 @@ def _settings(
         settings = replace(settings, price_out=Decimal(str(price_out)))
     if response_schema is not None:
         settings = replace(settings, response_schema=_load_schema(response_schema))
+    if sandbox_runtime is not None:
+        if sandbox_runtime not in {"docker", "gvisor"}:
+            raise _fail("--sandbox-runtime must be docker or gvisor")
+        settings = replace(settings, sandbox_runtime=sandbox_runtime)
+    if allow_hosts:
+        try:
+            settings = replace(
+                settings, allow_hosts=parse_hosts([*settings.allow_hosts, *allow_hosts])
+            )
+        except ConfigError as exc:
+            raise _fail(str(exc)) from exc
+    if browser is not None:
+        settings = replace(settings, sandbox_browser=browser)
     if max_steps is not None:
         settings = replace(settings, max_steps=max_steps)
     if max_dollars is not None:

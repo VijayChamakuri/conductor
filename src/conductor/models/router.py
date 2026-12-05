@@ -30,7 +30,9 @@ reads the cache instead of paying again.
 from __future__ import annotations
 
 import hashlib
+import os
 from dataclasses import dataclass, replace
+from pathlib import Path
 
 import httpx
 
@@ -46,7 +48,7 @@ from conductor.messages import (
 )
 from conductor.models.anthropic import ANTHROPIC_URL, AnthropicProvider
 from conductor.models.base import ModelProvider, ProviderError
-from conductor.models.fake import FakeProvider
+from conductor.models.fake import FakeProvider, load_script
 from conductor.models.gemini import GEMINI_URL, GeminiProvider
 from conductor.models.openai_compat import OpenAICompatProvider
 from conductor.models.retry import RetryingProvider, RetryPolicy
@@ -184,7 +186,8 @@ def build_adapter(
     transport: httpx.BaseTransport | None = None,
 ) -> ModelProvider:
     if name == "fake":
-        return FakeProvider()
+        script = os.environ.get("CONDUCTOR_FAKE_SCRIPT", "").strip()
+        return FakeProvider(script=load_script(Path(script))) if script else FakeProvider()
     if name == "anthropic":
         if not settings.anthropic_api_key:
             raise ConfigError(

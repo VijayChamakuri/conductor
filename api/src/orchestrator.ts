@@ -19,6 +19,7 @@
 
 import { transaction, type Pool } from "./db.js";
 import { transition, type JobState } from "./machine.js";
+import type { Telemetry } from "./otel.js";
 import { JOB_COLUMNS, appendRunFailed, machineJob, writeJob, type JobRow } from "./runs.js";
 
 export interface SweepResult {
@@ -26,6 +27,7 @@ export interface SweepResult {
   runId: string;
   to: JobState;
   lastError: string | null;
+  terminalSeconds: number | null;
 }
 
 const SWEEP_BATCH = 100;
@@ -49,9 +51,10 @@ export async function sweepExpiredLeases(pool: Pool): Promise<SweepResult[]> {
       if (!decided.ok) {
         continue;
       }
+      let terminalSeconds = null;
       if (decided.job.state === "failed") {
-        const run = await client.query<{ status: string }>(
-          "SELECT status FROM runs WHERE id = $1 FOR UPDATE SKIP LOCKED",
+        const run = await client.query<{ status: string; created_at: Date }>(
+          "SELECT status, created_at FROM runs WHERE id = $1 FOR UPDATE SKIP LOCKED",
           [row.run_id],
         );
         const header = run.rows[0];
@@ -63,6 +66,7 @@ export async function sweepExpiredLeases(pool: Pool): Promise<SweepResult[]> {
             error: `lease_exhausted: ${decided.job.lastError ?? "lease expired"}`,
             error_type: "lease_exhausted",
           });
+          terminalSeconds = (row.db_now.getTime() - header.created_at.getTime()) / 1000;
         }
       }
       await writeJob(client, row.id, decided.job);
@@ -71,6 +75,7 @@ export async function sweepExpiredLeases(pool: Pool): Promise<SweepResult[]> {
         runId: row.run_id,
         to: decided.job.state,
         lastError: decided.job.lastError,
+        terminalSeconds,
       });
     }
     return results;
@@ -86,18 +91,26 @@ export interface OrchestratorLog {
   error(message: string): void;
 }
 
-export function startOrchestrator(pool: Pool, intervalMs: number, log: OrchestratorLog): Orchestrator {
+export function startOrchestrator(
+  pool: Pool,
+  intervalMs: number,
+  log: OrchestratorLog,
+  telemetry?: Telemetry,
+): Orchestrator {
   let stopped = false;
   let current: Promise<void> = Promise.resolve();
   let timer: NodeJS.Timeout | undefined;
 
   const tick = async (): Promise<void> => {
     try {
-      for (const result of await sweepExpiredLeases(pool)) {
-        log.info(`job ${String(result.jobId)} run ${result.runId} -> ${result.to}: ${result.lastError ?? ""}`);
+      const expired = await sweepExpiredLeases(pool);
+      telemetry?.expireLeases(expired.length);
+      for (const result of expired) {
+        if (result.terminalSeconds !== null) telemetry?.failRun(result.terminalSeconds);
+        log.info(`lease expired for job ${String(result.jobId)} run ${result.runId} -> ${result.to}`);
       }
-    } catch (err) {
-      log.error(`orchestrator sweep failed: ${err instanceof Error ? err.message : String(err)}`);
+    } catch {
+      log.error("orchestrator sweep failed");
     }
   };
 

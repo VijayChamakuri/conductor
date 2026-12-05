@@ -29,6 +29,7 @@ from types import FrameType
 from conductor import runqueue
 from conductor.config import Settings
 from conductor.loop import LoopHooks
+from conductor.otel import job_parent
 from conductor.session import RunNotStarted, drive_run
 from conductor.store import RunNotFound, Store
 from conductor.tools.executor import ToolExecutor
@@ -106,7 +107,7 @@ class Worker:
             try:
                 job = runqueue.claim(self.store, owner, self.options.lease_seconds)
             except Exception as exc:
-                self._say(f"{owner}: claim failed: {exc}")
+                self._say(f"{owner}: claim failed: {type(exc).__name__}")
                 self.stop.wait(self.options.poll_seconds)
                 continue
             if job is None:
@@ -130,9 +131,10 @@ class Worker:
         beat.start()
         hooks = LoopHooks(should_stop=lambda: self.stop.is_set() or lost.is_set())
         try:
-            state = drive_run(
-                self.store, job.run_id, self.settings, hooks=hooks, executor=self._executor
-            )
+            with job_parent(job.traceparent):
+                state = drive_run(
+                    self.store, job.run_id, self.settings, hooks=hooks, executor=self._executor
+                )
         except (RunNotFound, RunNotStarted) as exc:
             # No other worker can do better with a run that is missing or has
             # no RunStarted. Retrying would only burn the attempts.
@@ -141,7 +143,8 @@ class Worker:
             failed = runqueue.fail(self.store, job.job_id, owner, error)
             outcome = "failed" if failed else None
             self._say(
-                f"{owner}: job {job.job_id} cannot run ({error}); now {outcome or 'not ours'}"
+                f"{owner}: job {job.job_id} cannot run ({type(exc).__name__}); "
+                f"now {outcome or 'not ours'}"
             )
             self._record(job.job_id, outcome or "lost")
             return
@@ -149,7 +152,10 @@ class Worker:
             done.set()
             error = f"{type(exc).__name__}: {exc}"[:2000]
             outcome = runqueue.retry_or_fail(self.store, job.job_id, owner, error)
-            self._say(f"{owner}: job {job.job_id} raised ({error}); now {outcome or 'not ours'}")
+            self._say(
+                f"{owner}: job {job.job_id} raised ({type(exc).__name__}); "
+                f"now {outcome or 'not ours'}"
+            )
             self._record(job.job_id, outcome or "lost")
             return
         finally:
@@ -186,7 +192,7 @@ class Worker:
             except Exception as exc:
                 # A dropped connection is retried on the next beat. If beats
                 # keep failing the lease runs out and another worker resumes.
-                self._say(f"{owner}: heartbeat for job {job_id} failed: {exc}")
+                self._say(f"{owner}: heartbeat for job {job_id} failed: {type(exc).__name__}")
                 continue
             if not kept:
                 self._say(f"{owner}: lost the lease on job {job_id}")

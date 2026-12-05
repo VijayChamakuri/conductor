@@ -119,6 +119,7 @@ export async function createRun(
   pool: Pool,
   spec: CreateRunRequest,
   systemPrompt: string,
+  traceparent: string | null = null,
 ): Promise<{ runId: string; job: Job }> {
   const runId = randomUUID();
   const start = buildRunStart(spec, runId, systemPrompt);
@@ -135,10 +136,10 @@ export async function createRun(
       [runId, start.payload],
     );
     const job = await client.query<JobRow>(
-      `INSERT INTO run_jobs (run_id, kind, state, max_attempts)
-       VALUES ($1, 'run', $2, $3)
+      `INSERT INTO run_jobs (run_id, kind, state, max_attempts, traceparent)
+       VALUES ($1, 'run', $2, $3, $4)
        RETURNING ${JOB_COLUMNS}`,
-      [runId, initial.state, initial.maxAttempts],
+      [runId, initial.state, initial.maxAttempts, traceparent],
     );
     const row = job.rows[0];
     if (!row) {
@@ -259,7 +260,7 @@ export async function appendRunFailed(
 export async function cancelRun(
   pool: Pool,
   runId: string,
-): Promise<{ status: Run["status"]; job: Job | null }> {
+): Promise<{ status: Run["status"]; job: Job | null; terminalSeconds: number | null }> {
   return transaction(pool, async (client) => {
     const run = await lockRun(client, runId);
     const live = await liveJob(client, runId);
@@ -267,18 +268,20 @@ export async function cancelRun(
       throw new Conflict(`run ${runId} is already ${run.status}`);
     }
     let status = run.status;
+    let terminalSeconds = null;
     if (run.status === "running") {
       await appendRunFailed(client, runId, { error: CANCEL_ERROR, error_type: "canceled" });
       status = "failed";
+      terminalSeconds = (Date.now() - run.created_at.getTime()) / 1000;
     }
     if (!live) {
-      return { status, job: null };
+      return { status, job: null, terminalSeconds };
     }
     const decided = transition(machineJob(live), { type: "cancel", reason: CANCEL_ERROR });
     if (!decided.ok) {
       throw new Conflict(decided.reason);
     }
-    return { status, job: jobFromRow(await writeJob(client, live.id, decided.job)) };
+    return { status, job: jobFromRow(await writeJob(client, live.id, decided.job)), terminalSeconds };
   });
 }
 
@@ -286,6 +289,7 @@ export async function cancelRun(
 export async function resumeRun(
   pool: Pool,
   runId: string,
+  traceparent: string | null = null,
 ): Promise<{ job: Job; requeued: boolean }> {
   return transaction(pool, async (client) => {
     const run = await lockRun(client, runId);
@@ -296,16 +300,16 @@ export async function resumeRun(
     if (live) {
       return { job: jobFromRow(live), requeued: false };
     }
-    const previous = await client.query<{ max_attempts: number }>(
-      "SELECT max_attempts FROM run_jobs WHERE run_id = $1 ORDER BY id DESC LIMIT 1",
+    const previous = await client.query<{ max_attempts: number; traceparent: string | null }>(
+      "SELECT max_attempts, traceparent FROM run_jobs WHERE run_id = $1 ORDER BY id DESC LIMIT 1",
       [runId],
     );
     const initial = newJob(previous.rows[0]?.max_attempts ?? 3);
     const inserted = await client.query<JobRow>(
-      `INSERT INTO run_jobs (run_id, kind, state, max_attempts)
-       VALUES ($1, 'run', $2, $3)
+      `INSERT INTO run_jobs (run_id, kind, state, max_attempts, traceparent)
+       VALUES ($1, 'run', $2, $3, $4)
        RETURNING ${JOB_COLUMNS}`,
-      [runId, initial.state, initial.maxAttempts],
+      [runId, initial.state, initial.maxAttempts, previous.rows[0]?.traceparent ?? traceparent],
     );
     const row = inserted.rows[0];
     if (!row) {

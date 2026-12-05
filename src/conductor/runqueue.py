@@ -38,7 +38,7 @@ WHERE j.id = (
     FOR UPDATE SKIP LOCKED
     LIMIT 1
 )
-RETURNING j.id, j.run_id, j.attempts, j.max_attempts, j.lease_expires_at
+RETURNING j.id, j.run_id, j.attempts, j.max_attempts, j.lease_expires_at, j.traceparent
 """
 
 
@@ -49,6 +49,7 @@ class Claim:
     attempts: int
     max_attempts: int
     lease_expires_at: datetime
+    traceparent: str | None = None
 
 
 def enqueue_run(store: Store, run_id: UUID, *, max_attempts: int = 3) -> int:
@@ -75,6 +76,7 @@ def claim(store: Store, owner: str, lease_seconds: float) -> Claim | None:
         attempts=int(row["attempts"]),
         max_attempts=int(row["max_attempts"]),
         lease_expires_at=row["lease_expires_at"],
+        traceparent=row["traceparent"],
     )
 
 

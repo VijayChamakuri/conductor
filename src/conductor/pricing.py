@@ -87,6 +87,10 @@ _PRICES: tuple[tuple[str, ModelPrice], ...] = (
     ("claude-fable-5", ModelPrice(_usd("10"), _usd("50"))),
 )
 
+# Telemetry can group by these fixed public ids without exporting custom model names.
+PUBLIC_MODEL_NAMES = frozenset(name for name, _ in _PRICES) | {"fake-model"}
+
+
 # Highest published rate we know about. Used when the model string is not in
 # the table, including a typo that would otherwise be treated as free.
 CONSERVATIVE_FALLBACK = ModelPrice(_usd("10"), _usd("50"))

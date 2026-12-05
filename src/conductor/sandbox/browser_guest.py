@@ -78,6 +78,8 @@ def run(arguments: dict[str, Any]) -> tuple[str, bool]:
 
 
 def main() -> None:
+    if "--ready" in sys.argv:
+        print("conductor-ready", flush=True)
     try:
         request = json.load(sys.stdin)
         output, is_error = run(dict(request.get("arguments") or {}))

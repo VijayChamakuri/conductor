@@ -11,11 +11,12 @@
  *   GET  /healthz           database reachable and migrated
  */
 
-import Fastify, { type FastifyInstance, type FastifyReply } from "fastify";
+import Fastify, { LogController, type FastifyInstance, type FastifyReply } from "fastify";
 import type { z } from "zod";
 
 import type { Pool } from "./db.js";
 import { loadPricing, type Pricing } from "./defaults.js";
+import { instrumentRoutes, submittedTraceparent, type Telemetry } from "./otel.js";
 import { priceProblem } from "./pricing.js";
 import { Conflict, NotFound, cancelRun, createRun, getRun, listRuns, resumeRun } from "./runs.js";
 import {
@@ -34,6 +35,7 @@ export interface AppOptions {
   systemPrompt: string;
   pricing?: Pricing;
   logger?: boolean;
+  telemetry?: Telemetry | undefined;
 }
 
 export function buildApp({
@@ -41,8 +43,14 @@ export function buildApp({
   systemPrompt,
   pricing = loadPricing(),
   logger = false,
+  telemetry,
 }: AppOptions): FastifyInstance {
-  const app = Fastify({ logger, bodyLimit: 1_048_576 });
+  const app = Fastify({
+    logger,
+    bodyLimit: 1_048_576,
+    logController: new LogController({ disableRequestLogging: true }),
+  });
+  if (telemetry) instrumentRoutes(app, telemetry.tracer);
 
   app.setErrorHandler(async (err, _request, reply) => {
     if (err instanceof NotFound) {
@@ -56,7 +64,7 @@ export function buildApp({
         ? (err as { statusCode: number }).statusCode
         : 500;
     if (status >= 500) {
-      app.log.error(err);
+      app.log.error({ status }, "request failed");
       return reply.code(status).send({ error: "internal error" });
     }
     return reply.code(status).send({ error: err instanceof Error ? err.message : String(err) });
@@ -86,7 +94,8 @@ export function buildApp({
     if (problem !== null) {
       return reply.code(400).send({ error: problem });
     }
-    const created = await createRun(pool, spec, systemPrompt);
+    const created = await createRun(pool, spec, systemPrompt, submittedTraceparent(request));
+    submittedTraceparent(request, created.runId);
     return reply
       .code(201)
       .send(CreateRunResponse.parse({ run_id: created.runId, job: created.job }));
@@ -115,6 +124,7 @@ export function buildApp({
     if (!id) {
       return reply;
     }
+    submittedTraceparent(request, id);
     return RunDetailResponse.parse(await getRun(pool, id));
   });
 
@@ -123,7 +133,9 @@ export function buildApp({
     if (!id) {
       return reply;
     }
+    submittedTraceparent(request, id);
     const canceled = await cancelRun(pool, id);
+    if (canceled.terminalSeconds !== null) telemetry?.failRun(canceled.terminalSeconds);
     return CancelResponse.parse({ run_id: id, status: canceled.status, job: canceled.job });
   });
 
@@ -132,7 +144,7 @@ export function buildApp({
     if (!id) {
       return reply;
     }
-    const resumed = await resumeRun(pool, id);
+    const resumed = await resumeRun(pool, id, submittedTraceparent(request, id));
     return reply
       .code(resumed.requeued ? 202 : 200)
       .send(ResumeResponse.parse({ run_id: id, job: resumed.job, requeued: resumed.requeued }));

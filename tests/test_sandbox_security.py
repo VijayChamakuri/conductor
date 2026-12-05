@@ -343,9 +343,13 @@ def test_host_secrets_reach_no_sandbox_prompt_event_or_span(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from opentelemetry import trace
+    from opentelemetry.sdk.metrics import MeterProvider
+    from opentelemetry.sdk.metrics.export import InMemoryMetricReader
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+    from conductor import otel
 
     monkeypatch.setenv("CONDUCTOR_TEST_SECRET", SECRET)
     monkeypatch.setenv("OTEL_TRACES_EXPORTER", "otlp")
@@ -356,6 +360,11 @@ def test_host_secrets_reach_no_sandbox_prompt_event_or_span(
         trace.set_tracer_provider(provider)
     spans = InMemorySpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(spans))
+
+    reader = InMemoryMetricReader()
+    metric_provider = MeterProvider(metric_readers=[reader])
+    monkeypatch.setattr(otel, "_METRICS", {})
+    otel._build_metrics(metric_provider.get_meter("conductor"))
 
     model = Recording(
         FakeProvider(
@@ -390,6 +399,33 @@ def test_host_secrets_reach_no_sandbox_prompt_event_or_span(
     attributes = json.dumps([dict(span.attributes or {}) for span in spans.get_finished_spans()])
     assert spans.get_finished_spans()
     assert SECRET not in attributes
+    # Even request-controlled model names must not enter metric dimensions.
+    labels = otel.model_labels("fake", SECRET)
+    assert labels == {"provider": "fake", "model": "other"}
+    otel.add_metric("tokens", 1, labels)
+    collected = reader.get_metrics_data()
+    assert collected is not None
+    label_keys = {
+        metric.name: {key for point in metric.data.data_points for key in point.attributes}
+        for resource in collected.resource_metrics
+        for scope in resource.scope_metrics
+        for metric in scope.metrics
+    }
+    assert label_keys == {
+        "conductor_runs": {"status"},
+        "conductor_run_duration": {"status"},
+        "conductor_step_duration": {"status"},
+        "conductor_tokens": {"model", "provider"},
+        "conductor_cost_usd": {"model", "provider"},
+        "conductor_model_retries": {"model", "provider"},
+        "conductor_model_calls": {"model", "provider"},
+        "conductor_cache_hits": {"model", "provider"},
+        "conductor_sandbox_start": {"runtime", "warm"},
+    }
+    assert SECRET not in collected.to_json()
+    # A trace id is carried as exemplar metadata. Run ids never become dimensions.
+    assert str(state.run_id) not in collected.to_json()
+    metric_provider.shutdown()
     direct: ToolResult = DockerExecutor(SandboxPolicy(runtime=runtime)).execute(
         "shell", {"command": "printenv"}, _ctx(tmp_path / "ws", dict(os.environ))
     )

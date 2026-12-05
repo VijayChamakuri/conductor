@@ -66,3 +66,42 @@ pre {
   background: #fef2f2;
   border: 1px solid #fecaca;
 }
+
+.compare-form,
+.diff-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.compare-form input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+}
+
+.compare-form button {
+  justify-self: start;
+  padding: 6px 12px;
+}
+
+.diff-runs {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+
+.diff-step {
+  border-top: 1px solid #e7e5e4;
+  padding: 4px 0 12px;
+}
+
+.diff-step pre {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.diff-changed {
+  color: #854d0e;
+}

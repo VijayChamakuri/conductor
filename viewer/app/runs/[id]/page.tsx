@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getRun, isUuid, listEvents } from "@/lib/runs";
 
@@ -41,6 +42,7 @@ export default async function RunPage({
         {run.cost_usd} USD · {run.created_at.toISOString()}
       </p>
       <p>{run.task}</p>
+      <Link href={`/diff?a=${run.id}`}>Compare with…</Link>
       {events.map((event) => (
         <section key={event.seq}>
           <h2>

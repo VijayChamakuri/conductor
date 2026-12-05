@@ -1,0 +1,173 @@
+# AGENTS.md
+
+Guide for coding agents (Claude Code, Codex, Cursor, and others) working in this repository. `CLAUDE.md` imports this file. Read section 7 before you change anything.
+
+## 1. What Conductor is
+
+An open-source runtime that runs LLM agents like production jobs: crash-safe, replayable, sandboxed, traced, scored on benchmarks on every PR, and used to post-train a small open model.
+
+The problem it solves: teams can't tell whether a change made the agent better, why run N failed, or how to resume after a crash without redoing paid work.
+
+## 2. Target architecture (the blueprint; this is the source of truth)
+
+This is where the project is going. Section 4 says what exists today. When the code and this section disagree, the code is the current state and this section is the target.
+
+### Components
+
+- **CLI / GitHub App**: start, resume, and replay runs. Goes through the API.
+- **API + Orchestrator**: TypeScript. Owns the run state machine.
+- **Postgres event log**: append-only, with pgvector. Also the job queue (`FOR UPDATE SKIP LOCKED`).
+- **Python workers**: pull jobs from the queue. Run agent steps, evals, and RL.
+- **Model router**: OpenAI, Anthropic, Gemini, and any OpenAI-compatible endpoint (including a self-hosted server). Structured output, retries, budgets, response cache.
+- **Sandbox manager**: Docker, then gVisor or Firecracker. CPU, memory, and time limits, a network allowlist, a warm pool. Tools: shell, file edit, HTTP, browser (Playwright), MCP tools.
+- **MCP**: client, and an MCP server mode.
+- **Hybrid code retrieval**: BM25 plus embeddings, with a recall@k eval.
+- **OpenTelemetry**: a span per step with tokens, cost, and latency, sent to Grafana + Tempo + Prometheus.
+- **Trace viewer**: Next.js, React, Tailwind. Run-to-run diffs.
+- **Eval runner**: pass@k, cost per solved task, flake detection, a bootstrap-CI PR gate.
+- **Trajectory store**: Parquet on S3.
+- **GRPO trainer**: LoRA on a small open model, held-out eval, and the checkpoint served and routed through the router (vLLM for now).
+
+### Data flow
+
+- CLI to API.
+- API to Postgres (events), to the router (prompts), to the sandbox (tool calls), and to OTel.
+- OTel to the viewer.
+- Eval runner to API (task batches).
+- Postgres to Parquet export.
+- Trajectories to GRPO.
+- New checkpoint to the router.
+
+### Run lifecycle
+
+1. **Submit**: a `RunStarted` event.
+2. **Loop**: rebuild state from events, ask the router, append model events.
+3. **Act**: run the tool in a fresh sandbox, append an `Observation` event. Every tool call has an idempotency key.
+4. **Crash or finish**: any worker resumes from the last event. Replay serves recorded responses.
+5. **Score**.
+6. **Learn**.
+
+### Architecture decision
+
+The API and orchestrator are TypeScript and the workers are Python, as this blueprint says. This supersedes [ADR 0002](docs/adr/0002-python-first.md), which today says the orchestrator stays Python and that there is no TypeScript API. Milestone 2 adds the superseding ADR. Until that ADR merges, do not edit ADR 0002 or the README's "Status and roadmap" section to say otherwise.
+
+## 3. Quality bar
+
+- Property tests: replaying any event prefix reproduces identical state. A `kill -9` at random steps loses zero completed steps.
+- Sandbox tests: egress denied by default. Fork bombs and disk fills contained. Secrets never in prompts or traces.
+- Contract tests for every tool schema. Per-run budgets (tokens, dollars, wall time). Idempotent tool calls.
+- Evals in CI on every PR with a regression gate. Flake detection by re-running failures.
+- A docs site, ADRs, semver releases, and `BENCHMARKS.md` with raw JSON and exact commands.
+
+## 4. Current state
+
+Checked against the repo at commit `9fa163a` on `main`.
+
+### Done
+
+**Milestone 0, the fast path.** Released as `v0.1.0` (git tag `v0.1.0`; see `CHANGELOG.md` and `docs/release-notes-v0.1.0.md`).
+
+- Python 3.12 event-sourced loop on Postgres 16 + pgvector: `src/conductor/loop.py`, `fold.py`, `store.py`, migrations in `src/conductor/migrations/`. `conductor run`, `conductor resume`, `conductor show`.
+- Response cache and per-run caps (dollars, tokens, wall time, steps): `budget.py`, `pricing.py`, `models/`.
+- Docker sandbox: `src/conductor/sandbox/`, image in `docker/`. Local executor is the default; `--sandbox docker` opts in.
+- 20-task eval in `src/conductor/evaldata/tasks/` with a CI gate (`.github/workflows/eval-gate.yml` compares against `evals/baseline.json`).
+- Read-only Next.js trace viewer in `viewer/`: a runs list and one run's events, querying Postgres directly. It is not a TypeScript API.
+- `conductor replay` (re-folds the log, no model or tool calls).
+- Chaos test: `conductor chaos` and `scripts/chaos.sh`, which SIGKILL fake-provider runs at commit boundaries and resume them.
+- MCP client for one stdio server (`--mcp`, `src/conductor/mcp/`). Conductor is not an MCP server yet.
+- Router fallback (`--fallback`), recorded as `fallback_from` on `ModelResponded`.
+- OpenTelemetry spans, off unless `OTEL_TRACES_EXPORTER` is set (`src/conductor/otel.py`, `docs/otel.md`). Local UI is Jaeger via `docker compose --profile otel`. Grafana is not wired up.
+- Postgres connection reuse, with retry of a dead connection and of a dropped first handshake.
+
+**Milestone 1, evals (PR #7).**
+
+- SWE-bench Lite 10-instance subset (`src/conductor/swebench/pinned.json`), `conductor swebench estimate` (a dollar ceiling, no model call), and a local fixture grader. No paid run yet.
+- `tau` and `triage` suites (`--suite tau`, `--suite triage`), off by default so the core gate is unchanged.
+- `conductor eval compare --significance`: paired bootstrap CI (`src/conductor/eval/bootstrap.py`).
+- Flake reruns: `--rerun-failures`.
+- Hybrid retrieval (BM25 + local hash embeddings in pgvector, `src/conductor/retrieval/`) with `conductor retrieval eval` for recall@k.
+- `eval_jobs` table (`src/conductor/migrations/002_eval_jobs.sql`) with a Python `FOR UPDATE SKIP LOCKED` claim (`src/conductor/eval/jobs.py`). No worker daemon and no TypeScript orchestrator yet.
+- Quiet OTLP when the collector is down: one warning per process, then traces are dropped.
+
+### Not done (gaps to the blueprint)
+
+- No TypeScript API or orchestrator. The CLI calls the Python loop directly. ADR 0002 still says Python-first.
+- No gVisor/Firecracker, warm pool, or Playwright tool.
+- No Grafana, Tempo, or Prometheus. No run diffs in the viewer.
+- No real SWE-bench score, no trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
+- `results/` is gitignored. Raw JSON behind a published number has to be added on purpose.
+
+### Verified numbers
+
+Only these numbers may appear in any doc, README, PR, or resume text until new ones are measured:
+
+- Fake-provider eval: 20/20 solved, $0, 1260 tokens (the ceilings in `evals/baseline.json`).
+- Chaos: 20/20 seeded `kill -9` runs with zero lost steps.
+
+### CI today
+
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox image build, pytest, and a fake eval smoke. A second job builds and typechecks `viewer/`. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
+
+### Verify on the Mac
+
+```zsh
+docker compose up -d --wait
+uv sync --all-groups
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+docker build -t conductor-sandbox:local docker
+uv run pytest
+uv run conductor eval run --provider fake --model fake-model --sandbox docker --k 1 --concurrency 1 --results-dir results
+uv run conductor eval compare evals/baseline.json EVAL_JSON
+CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh
+```
+
+`EVAL_JSON` is the `json:` path the eval run prints. For the viewer:
+
+```zsh
+cd viewer
+npm ci
+npm run build
+npm run typecheck
+```
+
+On macOS, `tests/test_docker.py::test_disk_fill_is_contained` fails because `mkfs.ext4` is Linux-only. CI runs it on Ubuntu. Every other test should pass locally.
+
+## 5. Milestones
+
+In order. One PR each. Each needs Vijay's merge.
+
+1. **Evals**: done (PR #7).
+2. **Architecture switch**: superseding ADR; TypeScript API + orchestrator; Postgres `SKIP LOCKED` queue with Python workers; CLI through the API; property and contract tests; replay-determinism suite in CI.
+3. **Router**: OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
+4. **Sandbox**: gVisor or Firecracker, limits, allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
+5. **Observability**: OTel to Grafana + Tempo + Prometheus, a Grafana screenshot, viewer run diffs.
+6. **COSTS MONEY**: real SWE-bench Lite pass@1 with 95% CI over 3+ seeds.
+7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.
+8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
+9. **Docs site, ADR cleanup, semver release, final resume numbers.**
+
+## 6. Targets
+
+Fill these only with measured results, each with its raw JSON and the exact command. Until then the placeholders stay.
+
+| Target | Result |
+| --- | --- |
+| Replay determinism | 100% identical state on N recorded runs |
+| Crash recovery | 0 lost steps across N kills |
+| Warm start | p50 under X ms |
+| Concurrency | N runs on one INSTANCE_TYPE node |
+| Agent quality | SWE-bench Lite pass@1 with 95% CI, 3+ seeds |
+| RL gain | held-out A% to B% with CI |
+
+## 7. Standing rules (non-negotiable)
+
+- **Never merge, tag, or release.** Only Vijay merges, on his explicit word. Open a PR and stop.
+- **No secrets anywhere.** No keys, tokens, or secrets in the repo, commits, logs, prompts, traces, or PR text. Read them from env vars. Keep `.env` gitignored (it is; `.env.example` is the committed template).
+- **Never invent numbers.** Benchmarks, README, and resume text use only measured results with raw JSON in `results/`. Otherwise leave placeholders like N.
+- **zsh commands:** use ALL_CAPS placeholders (`PR_NUMBER`, `RUN_ID`, `EVAL_JSON`), never angle brackets. One command per line.
+- **Mac first.** Test on Vijay's Mac (Apple Silicon, Docker Desktop, uv) first. Every PR body lists the exact Mac commands to verify it.
+- **Low cost.** No paid model, GPU, or cloud calls unless the task says so. Any real-money step needs a written estimate and Vijay's OK first. Use `--provider fake` by default.
+- **One PR per milestone.** Batch each milestone into one PR. Keep the default eval gate ($0, fake provider) green.
+- **Clean room.** Do not copy code or ideas from any of the owner's other repositories.

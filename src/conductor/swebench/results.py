@@ -13,12 +13,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from conductor.swebench.estimate import MODELS, TRIAL_SEEDS
+from conductor.swebench.estimate import MODELS, SUPPORTED_MODELS, TRIAL_SEEDS
+from conductor.swebench.generate import PREDICTION_END_REASONS
 from conductor.swebench.subset import DATASET, REVISION, SEED, SPLIT, SUBSET_SIZE, load_pinned
 
 BOOTSTRAP_SEED = 1
 BOOTSTRAP_RESAMPLES = 10_000
-CAMPAIGNS = {"gemini": "gemini", "anthropic": "haiku"}
+CAMPAIGNS = {"gemini": MODELS["gemini"], "anthropic": "haiku"}
 
 
 def instance_bootstrap(
@@ -52,48 +53,78 @@ def _load(path: Path) -> dict[str, Any]:
 def _grade_seed(
     directory: Path, ids: set[str], meta: dict[str, Any], seed: int
 ) -> list[dict[str, Any]]:
-    report_path = directory / "report/harness-report.json"
-    grading = _load(directory / "report/grading.json")
-    report = _load(report_path)
     generation = _load(directory / "generation.json")
-    predictions = (directory / "predictions.jsonl").read_bytes()
+    rows = generation["attempts"]
+    if {row["instance_id"] for row in rows} != ids or len(rows) != len(ids):
+        raise ValueError(f"{directory} must record exactly one generation per pinned instance")
     if (
         generation["seed"] != seed
         or generation["git_sha"] != meta["git_sha"]
         or generation["model"] != meta["model"]
         or generation["dataset_revision"] != REVISION
         or generation["campaign_id"] != meta["campaign_id"]
-        or grading["model"] != meta["model"]
-        or grading["dataset_revision"] != REVISION
-        or grading["predictions_sha256"] != hashlib.sha256(predictions).hexdigest()
-        or set(grading["instance_ids"]) != ids
-        or set(report["submitted_ids"]) != ids
-        or report["total_instances"] != len(ids)
-        or report["error_ids"]
-        or report["incomplete_ids"]
     ):
         raise ValueError(f"{directory} does not match the pinned dataset or campaign")
-    statuses = {
-        "resolved": set(report["resolved_ids"]),
-        "unresolved": set(report["unresolved_ids"]),
-        "empty_patch": set(report["empty_patch_ids"]),
+    submitted = {
+        row["instance_id"]
+        for row in rows
+        if row.get("end_reason", "finished") in PREDICTION_END_REASONS
     }
-    combined = set().union(*statuses.values())
-    if combined != ids or sum(map(len, statuses.values())) != len(ids):
-        raise ValueError(f"{directory} has missing or conflicting harness outcomes")
-    rows = generation["attempts"]
-    if {row["instance_id"] for row in rows} != ids or len(rows) != len(ids):
-        raise ValueError(f"{directory} must record exactly one generation per pinned instance")
+    predictions = (directory / "predictions.jsonl").read_bytes()
+    predicted_ids = [
+        json.loads(line)["instance_id"] for line in predictions.splitlines() if line.strip()
+    ]
+    if set(predicted_ids) != submitted or len(predicted_ids) != len(submitted):
+        raise ValueError(f"{directory} predictions do not match the submission outcomes")
+
+    statuses: dict[str, set[str]] = {}
+    if submitted:
+        grading = _load(directory / "report/grading.json")
+        report = _load(directory / "report/harness-report.json")
+        if (
+            grading["model"] != meta["model"]
+            or grading["dataset_revision"] != REVISION
+            or grading["predictions_sha256"] != hashlib.sha256(predictions).hexdigest()
+            or set(grading["instance_ids"]) != submitted
+            or set(report["submitted_ids"]) != submitted
+            or report["total_instances"] != len(submitted)
+            or report["error_ids"]
+            or report["incomplete_ids"]
+        ):
+            raise ValueError(f"{directory} has a mismatched grading report")
+        statuses = {
+            "resolved": set(report["resolved_ids"]),
+            "unresolved": set(report["unresolved_ids"]),
+            "empty_patch": set(report["empty_patch_ids"]),
+        }
+        if set().union(*statuses.values()) != submitted or sum(map(len, statuses.values())) != len(
+            submitted
+        ):
+            raise ValueError(f"{directory} has missing or conflicting harness outcomes")
     return [
         {
             **{key: value for key, value in row.items() if key != "model_patch"},
-            "resolved": row["instance_id"] in statuses["resolved"],
+            "resolved": row["instance_id"] in statuses.get("resolved", set()),
             "harness_status": next(
-                key for key, values in statuses.items() if row["instance_id"] in values
+                (key for key, values in statuses.items() if row["instance_id"] in values),
+                "not_submitted",
             ),
         }
         for row in rows
     ]
+
+
+def _seed_ready(directory: Path, count: int) -> bool:
+    generation = directory / "generation.json"
+    predictions = directory / "predictions.jsonl"
+    if not generation.is_file() or not predictions.is_file():
+        return False
+    rows = _load(generation)["attempts"]
+    if len(rows) != count or any(row.get("end_reason") == "quota_paused" for row in rows):
+        return False
+    return not predictions.stat().st_size or all(
+        (directory / "report" / name).is_file() for name in ("grading.json", "harness-report.json")
+    )
 
 
 def summarize(
@@ -153,7 +184,7 @@ def collect(root: Path) -> dict[str, Any]:
     smoke = root / "smoke"
     if (smoke / "seed-1/report/harness-report.json").is_file():
         meta = _load(smoke / "campaign.json")
-        if not meta["config"]["smoke"] or meta["model"] != MODELS["gemini"]:
+        if not meta["config"]["smoke"] or meta["model"] not in SUPPORTED_MODELS["gemini"]:
             raise ValueError("wiring smoke must use the pinned Gemini model")
         results["wiring_smoke"] = {
             "model": meta["model"],
@@ -163,6 +194,8 @@ def collect(root: Path) -> dict[str, Any]:
         }
     for provider, name in CAMPAIGNS.items():
         directory = root / name
+        if provider == "gemini" and not directory.exists() and (root / "gemini").exists():
+            directory = root / "gemini"
         entry: dict[str, Any] = {
             "provider": provider,
             "model": MODELS[provider],
@@ -170,21 +203,16 @@ def collect(root: Path) -> dict[str, Any]:
         }
         results["models"][provider] = entry
         seed_dirs = [directory / f"seed-{seed}" for seed in TRIAL_SEEDS]
-        if not (directory / "campaign.json").exists() or not all(
-            (seed_dir / relative).is_file()
-            for seed_dir in seed_dirs
-            for relative in (
-                "generation.json",
-                "predictions.jsonl",
-                "report/harness-report.json",
-                "report/grading.json",
-            )
-        ):
+        manifest = directory / "campaign.json"
+        if not manifest.is_file():
             continue
-        meta = _load(directory / "campaign.json")
+        meta = _load(manifest)
+        entry["model"] = meta["model"]
+        if not all(_seed_ready(seed_dir, len(pinned)) for seed_dir in seed_dirs):
+            continue
         if (
             meta["dataset_revision"] != REVISION
-            or meta["model"] != MODELS[provider]
+            or meta["model"] not in SUPPORTED_MODELS[provider]
             or meta["config"]["smoke"]
             or meta["config"]["provider"] != provider
             or meta["config"]["instances"] != SUBSET_SIZE

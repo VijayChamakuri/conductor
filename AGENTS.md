@@ -49,7 +49,7 @@ This is where the project is going. Section 4 says what exists today. When the c
 
 ### Architecture decision
 
-The API and orchestrator are TypeScript and the workers are Python, as this blueprint says. This supersedes [ADR 0002](docs/adr/0002-python-first.md), which today says the orchestrator stays Python and that there is no TypeScript API. Milestone 2 adds the superseding ADR. Until that ADR merges, do not edit ADR 0002 or the README's "Status and roadmap" section to say otherwise.
+The API and orchestrator are TypeScript and the workers are Python, as this blueprint says. [ADR 0011](docs/adr/0011-typescript-api-python-workers.md) records this and supersedes [ADR 0002](docs/adr/0002-python-first.md).
 
 ## 3. Quality bar
 
@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo at commit `9fa163a` on `main`.
+Checked against the repo on branch `m2-architecture` (milestone 2).
 
 ### Done
 
@@ -89,13 +89,24 @@ Checked against the repo at commit `9fa163a` on `main`.
 - `eval_jobs` table (`src/conductor/migrations/002_eval_jobs.sql`) with a Python `FOR UPDATE SKIP LOCKED` claim (`src/conductor/eval/jobs.py`). No worker daemon and no TypeScript orchestrator yet.
 - Quiet OTLP when the collector is down: one warning per process, then traces are dropped.
 
+**Milestone 2, architecture switch.** [ADR 0011](docs/adr/0011-typescript-api-python-workers.md) supersedes ADR 0002.
+
+- TypeScript API + orchestrator in `api/` (Node 22, Fastify, pg, zod): `POST /runs` writes the run, `RunStarted`, and a queued job in one transaction; `GET /runs`, `GET /runs/:id`, `POST /runs/:id/cancel`, `POST /runs/:id/resume`, `GET /healthz`. The orchestrator requeues expired leases or fails them at `max_attempts`, deciding with the pure state machine in `api/src/machine.ts`.
+- `run_jobs` queue (`src/conductor/migrations/003_run_jobs.sql`). `conductor worker --id WORKER_ID --concurrency N` (`src/conductor/worker.py`, `src/conductor/runqueue.py`) claims with `FOR UPDATE SKIP LOCKED`, heartbeats the lease, and releases on SIGTERM.
+- The CLI's `run`, `resume`, `show`, and `cancel` call the API (`CONDUCTOR_API_URL`). `--direct` keeps the in-process path for tests, eval internals, process chaos, and the demo. `conductor eval run` is unchanged.
+- Cancel appends `RunFailed`; the store refuses appends to a closed run (`RunClosed`).
+- Contracts in `schemas/` (tool schemas, `RunStarted`, run config, API shapes), validated from Python (`tests/test_contracts.py`) and TypeScript (`api/test/contracts.test.ts`).
+- Property tests: fold and replay on recorded runs (`tests/test_fold_recorded.py`), the job state machine with fast-check (`api/test/machine.property.test.ts`). `conductor replay-suite --n N` and `conductor chaos --mode worker`.
+- `docker compose --profile api up -d --wait` starts the API. `docker compose up -d` alone still starts only Postgres.
+
 ### Not done (gaps to the blueprint)
 
-- No TypeScript API or orchestrator. The CLI calls the Python loop directly. ADR 0002 still says Python-first.
+- `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
+- The API has no authentication. It binds to localhost.
 - No gVisor/Firecracker, warm pool, or Playwright tool.
 - No Grafana, Tempo, or Prometheus. No run diffs in the viewer.
 - No real SWE-bench score, no trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
-- `results/` is gitignored. Raw JSON behind a published number has to be added on purpose.
+- `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
 
@@ -103,10 +114,12 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 
 - Fake-provider eval: 20/20 solved, $0, 1260 tokens (the ceilings in `evals/baseline.json`).
 - Chaos: 20/20 seeded `kill -9` runs with zero lost steps.
+- Replay determinism: 20/20 recorded fake-provider runs with identical state hashes (`evals/replay-determinism.json`, `uv run conductor replay-suite --n 20`).
+- Worker-kill chaos through the API: 20/20 seeded worker SIGKILLs resumed by a second worker, 2 attempts each, zero lost or duplicated steps (`evals/chaos-worker.json`, `CHAOS_MODE=worker CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh`).
 
 ### CI today
 
-`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox image build, pytest, and a fake eval smoke. A second job builds and typechecks `viewer/`. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox image build, pytest, the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds and typechecks `viewer/`. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
 
 ### Verify on the Mac
 
@@ -121,9 +134,26 @@ uv run pytest
 uv run conductor eval run --provider fake --model fake-model --sandbox docker --k 1 --concurrency 1 --results-dir results
 uv run conductor eval compare evals/baseline.json EVAL_JSON
 CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh
+uv run conductor replay-suite --n 20
 ```
 
-`EVAL_JSON` is the `json:` path the eval run prints. For the viewer:
+`EVAL_JSON` is the `json:` path the eval run prints. For the API (stop any running worker before `uv run pytest` and before worker chaos):
+
+```zsh
+cd api
+npm ci
+npm run typecheck
+npm run lint
+npm test
+cd ..
+docker compose --profile api up -d --wait
+uv run conductor worker --id w1 --concurrency 2
+uv run conductor run --provider fake --model fake-model "Create hello.txt"
+uv run conductor show RUN_ID
+CHAOS_MODE=worker CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh
+```
+
+Run the worker in one terminal and `run` and `show` in a second. Stop the worker (Ctrl-C) before the chaos line. For the viewer:
 
 ```zsh
 cd viewer
@@ -154,8 +184,8 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 
 | Target | Result |
 | --- | --- |
-| Replay determinism | 100% identical state on N recorded runs |
-| Crash recovery | 0 lost steps across N kills |
+| Replay determinism | 100% identical state on 20 recorded runs (`evals/replay-determinism.json`) |
+| Crash recovery | 0 lost steps across 20 worker kills (`evals/chaos-worker.json`) |
 | Warm start | p50 under X ms |
 | Concurrency | N runs on one INSTANCE_TYPE node |
 | Agent quality | SWE-bench Lite pass@1 with 95% CI, 3+ seeds |

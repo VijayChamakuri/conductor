@@ -2,3 +2,8 @@ node_modules/
 .next/
 out/
 *.tsbuildinfo
+# `npm run dev` rewrites this reference file and drops an AGENTS.md next to
+# the app. Neither belongs in the checkout. `next build` recreates the
+# reference before typecheck in CI.
+next-env.d.ts
+AGENTS.md

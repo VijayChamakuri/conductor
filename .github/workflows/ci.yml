@@ -56,11 +56,11 @@ jobs:
       - name: Install viewer
         working-directory: viewer
         run: npm ci
-      - name: Typecheck viewer
-        working-directory: viewer
-        run: npm run typecheck
       - name: Build viewer
         working-directory: viewer
         env:
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
+      - name: Typecheck viewer
+        working-directory: viewer
+        run: npm run typecheck

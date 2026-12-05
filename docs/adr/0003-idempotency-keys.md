@@ -60,3 +60,14 @@ the event append is a cache hit on resume, not a second bill.
   shell we do not control.
 - Anyone changing the key formula must bump the version field inside the
   hashed document. Old rows keep their old keys.
+
+## Amendment (2026-12-05)
+
+`ModelRequested` and `ModelResponded` are one transaction. `ToolCalled` and `Observation` are one transaction. A crash cannot leave the first of a pair without the second. The boundaries that exist are between those transactions:
+
+- `model`: the provider has returned and the cache row is committed, but the model events are not. Resume reads the cache and does not pay again.
+- `model-responded`: both model events are committed and the tool has not run. Resume runs the tool once.
+- `tool`: the tool has already run and the observation is not committed. Resume runs that tool again. This is at-least-once for the open step. The idempotency key stops a second observation from being inserted if the first one did commit.
+- `observation`: the observation is committed. Resume does not run that tool again.
+
+`conductor replay` re-folds the log and checks the fold against a straight walk. It does not call a model or a tool. A completed run must have one observation per tool call, and observation keys must be unique. That is the bound on at-least-once: the side effect may have happened twice, the log records it once.

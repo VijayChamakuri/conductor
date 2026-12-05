@@ -13,11 +13,11 @@ Conductor is a durable agent runtime. The run is an append-only event log in Pos
 - Docker sandbox and 20 checker-scored tasks.
 - Eval regression gate on the fake provider. It does not call a paid model.
 - One recorded Anthropic run: 20/20, k=1, Docker, `--no-cache`, billed USD 0.01015880, 81164 model tokens. Details and the limits of that number are in `BENCHMARKS.md`. A k=3 run is planned and is not in this release.
-- A 90-second demo script.
+- A demo script. The recorded take is 1:51: https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55
 
 ## What is not in 0.1.0
 
-- A trace viewer. `conductor show` prints the timeline.
+- A TypeScript API. `viewer/` only reads Postgres for its own pages. `conductor show` still prints the timeline.
 - A k=3 measurement.
 - A git tag. That waits for review.
 

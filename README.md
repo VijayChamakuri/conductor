@@ -2,7 +2,11 @@
 
 Conductor runs an LLM agent the way you would run a job: every step is an event in Postgres, a killed process resumes from the last committed step instead of repeating work it already paid for, tool calls sit behind an executor a sandbox can replace, and a response cache plus per-run budget caps keep a small API balance from disappearing into a loop.
 
-Day 1 is the Python runtime. A trace viewer is deliberately not in this tree yet. `conductor show` prints the timeline that viewer will eventually draw.
+The 2-minute demo, recorded at 1:51:
+
+https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55
+
+Day 1 is the Python runtime. `conductor show` prints the event log. A read-only list and timeline of the same log is in `viewer/`.
 
 ## Architecture
 
@@ -276,6 +280,33 @@ Every pull request and every push to `main` runs those 20 tasks in the Docker sa
 ## Benchmarks
 
 One measured Anthropic run is recorded in [BENCHMARKS.md](BENCHMARKS.md). Commit `5561a89`, model `claude-haiku-5-5`, Docker sandbox, k=1, `--no-cache`: **20/20 solved**, mean pass@1 **1.000**, billed **$0.01015880**, **81164** model tokens. k=1 is a single attempt on small deterministic tasks. The score is this harness scoring itself, not an external benchmark. A k=3 run is planned and has no numbers yet.
+
+## Status and roadmap
+
+The orchestrator stays Python. [ADR 0002](docs/adr/0002-python-first.md) is unchanged on that point. TypeScript is the UI over the same log, not a second runtime.
+
+Done:
+
+- Event-sourced Python loop, resume, response cache, and budget caps.
+- Docker sandbox and the 20-task checker eval.
+- Bootstrap CI: ruff, mypy, pytest, and the fake eval smoke, in `.github/workflows/ci.yml`.
+- Eval regression gate: every pull request runs the 20 tasks with the fake provider in Docker and fails if a passing task regresses.
+- A minimal read-only Next.js trace viewer in `viewer/`: a runs list and one run's events. It queries Postgres. It is not a TypeScript API.
+
+Next:
+
+- A TypeScript API other clients can call. The viewer does not provide one.
+- OpenTelemetry export and a Grafana dashboard.
+- An MCP client and server.
+
+Later:
+
+- SWE-bench Lite and tau-bench tasks.
+- gVisor or Firecracker, and a warm sandbox pool.
+- A GitHub App.
+- A GRPO and LoRA training gym.
+
+k=3 has not been run. Nothing in Next, Later, or the list above is implied by the k=1 Anthropic table.
 
 ## License
 

@@ -20,6 +20,7 @@ First release candidate. The version in `pyproject.toml` and `src/conductor/__in
 - The Anthropic k=1 Docker run from commit `5561a89`, recorded in `BENCHMARKS.md`.
 - `scripts/demo.sh`, `docs/demo.md`, and a VHS tape. `conductor run --crash-after observation` stops after a committed tool result so the demo can show resume without racing `kill`.
 - Draft release notes in `docs/release-notes-v0.1.0.md`.
+- A minimal read-only Next.js trace viewer in `viewer/`. It lists runs and prints one run's events. It does not write to Postgres. There is no TypeScript API yet.
 
 ### Notes
 

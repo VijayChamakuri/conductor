@@ -20,12 +20,15 @@ flowchart TD
   Loop --> Fold[Fold the event log]
   Fold --> DB[(Postgres events)]
   Loop --> Budget[Budget check]
-  Loop --> Router[Model router]
+  Loop --> Router["Model router: retries, structured output, fallback chain"]
   Router --> Cache[Response cache]
   Cache --> DB
   Router --> Anthropic[Anthropic Messages API]
-  Router --> Compat["OpenAI-compatible: OpenAI, Groq, Ollama, Gemini"]
+  Router --> OpenAI[OpenAI chat completions]
+  Router --> Gemini[Gemini generateContent]
+  Router --> Compat["openai_compat: any base URL (vLLM, Ollama, Groq)"]
   Router --> Fake[Fake provider]
+  MCP["conductor mcp serve"] --> API
   Loop --> Exec[Tool executor]
   Exec --> Local[Local executor]
   Exec --> Docker[Docker sandbox]
@@ -55,6 +58,7 @@ The choices and the reasons are in `docs/adr/`:
 9. [OpenTelemetry](docs/adr/0009-opentelemetry.md)
 10. [Eval suites and jobs](docs/adr/0010-eval-suites-and-jobs.md)
 11. [TypeScript API, Python workers, Postgres as the queue](docs/adr/0011-typescript-api-python-workers.md) (supersedes 2)
+12. [Model router](docs/adr/0012-model-router.md)
 
 ## What a run guarantees
 
@@ -180,13 +184,13 @@ GROQ_API_KEY=your-key
 CONDUCTOR_MODEL=the-model-id-your-account-serves
 ```
 
-**Gemini free tier.** Gemini is reached through its OpenAI-compatible endpoint:
+**Any OpenAI-compatible server.** A local vLLM, an Ollama, or a hosted endpoint. Name it `openai_compat` and give its base URL. A local server is free, so say so with a zero price:
 
 ```bash
-CONDUCTOR_PROVIDER=gemini
-GEMINI_API_KEY=your-key
-CONDUCTOR_MODEL=the-gemini-model-id
+uv run conductor run "Create hello.txt" --model openai_compat:MODEL_NAME --base-url http://127.0.0.1:8000/v1 --price-in 0 --price-out 0
 ```
+
+`CONDUCTOR_OPENAI_COMPAT_BASE_URL` and `CONDUCTOR_OPENAI_COMPAT_API_KEY` (optional) set the same thing in `.env`. This is the path a model we train and serve ourselves will take (ADR 0012).
 
 **No key at all.** `CONDUCTOR_PROVIDER=fake` runs a built-in script that writes `hello.txt` and finishes. Tests and CI use this path. It is the right way to confirm Postgres, the event log, and the CLI before a key is involved:
 
@@ -196,19 +200,52 @@ uv run conductor run "Create hello.txt" --provider fake
 
 The worker reads API keys from its own environment. They are not sent to the API and are not stored on the run.
 
-Groq, Gemini, and Ollama are priced at `$0` in `pricing.py` because those are the free paths. Add a price row before using a paid tier of either, or the dollar cap will not see the spend.
+Groq and Ollama are priced at `$0` in `pricing.py`.
+
+## Providers
+
+A model is named `PROVIDER:MODEL`. Keys come only from the environment.
+
+| Provider | Model spec | Key | Price |
+| --- | --- | --- | --- |
+| Anthropic | `anthropic:MODEL` | `ANTHROPIC_API_KEY` | from the table in `pricing.py` |
+| OpenAI | `openai:MODEL` | `OPENAI_API_KEY` | `--price-in` / `--price-out` |
+| Gemini | `gemini:MODEL` | `GEMINI_API_KEY` | `--price-in` / `--price-out` |
+| Any OpenAI-style server | `openai_compat:MODEL` plus `--base-url` | `CONDUCTOR_OPENAI_COMPAT_API_KEY` (optional) | `--price-in` / `--price-out` |
+| Groq, Ollama | `groq:MODEL`, `ollama:MODEL` | `GROQ_API_KEY`, none | free |
+| Fake | `fake:fake-model` | none | free |
+
+```bash
+uv run conductor run "Create hello.txt" --model anthropic:claude-haiku-5-5
+uv run conductor run "Create hello.txt" --model openai:MODEL_NAME --price-in PRICE_IN --price-out PRICE_OUT
+uv run conductor run "Create hello.txt" --model gemini:MODEL_NAME --price-in PRICE_IN --price-out PRICE_OUT
+```
+
+The price table has rows for Anthropic models only. Nothing else is guessed. A model without a row needs `--price-in` and `--price-out` (USD per million input and output tokens, `CONDUCTOR_PRICE_IN` and `CONDUCTOR_PRICE_OUT` in `.env`), or the run refuses to start. That includes a Gemini free tier: pass 0 and 0.
+
+- **Retries.** 429, 5xx, timeouts, and dropped connections are retried with exponential backoff and full jitter, honoring `Retry-After`. Other 4xx errors fail at once. `--retries N` (default 3) is the number of calls per step. `ModelResponded.attempts` records how many a step took.
+- **Structured output.** `--response-schema FILE` makes the final answer match a JSON Schema. Each provider's native mechanism is used where it has one. The answer is validated either way, with one repair call before the step fails.
+- **Budgets.** Before each call the loop takes the worst case (request bytes as input tokens, plus `max_output_tokens`, at the priciest model the run may fall back to). It refuses with `BudgetExceeded` instead of making a call that could cross a cap.
+- **Fallback.** `--fallback anthropic:MODEL_A,openai:MODEL_B` tries each entry in order. `fallback_from` on `ModelResponded` names the primary.
+- **Cache.** The key covers provider, model, request, tools, and, when set, the response schema and the base URL. Two providers or two servers never share an entry.
+
+See [ADR 0012](docs/adr/0012-model-router.md).
 
 ## CLI
 
 ```text
-conductor run TASK [--provider NAME] [--model ID]
+conductor run TASK [--provider NAME] [--model PROVIDER:MODEL]
                    [--max-steps N] [--max-dollars N]
                    [--max-tokens N] [--max-wall-seconds N]
+                   [--base-url URL] [--retries N]
+                   [--price-in USD --price-out USD]
+                   [--response-schema FILE] [--fallback SPECS]
                    [--wait SECONDS] [--direct]
 conductor show RUN_ID [--direct]
 conductor resume RUN_ID [--wait SECONDS] [--direct]
 conductor cancel RUN_ID
 conductor worker --id WORKER_ID [--concurrency N] [--lease-seconds S]
+conductor mcp serve
 conductor db init
 conductor db migrate
 ```
@@ -224,13 +261,13 @@ conductor eval report EVAL_JSON
 conductor eval compare BASELINE CURRENT
 conductor eval baseline EVAL_JSON --output evals/baseline.json
 conductor run TASK --crash-after model|model-responded|tool|observation
-conductor run TASK --fallback PROVIDER --mcp MCP_COMMAND
+conductor run TASK --fallback PROVIDER:MODEL,PROVIDER:MODEL --mcp MCP_COMMAND
 conductor replay RUN_ID
 conductor replay-suite --n N
 conductor chaos --n N --seed SEED --cover [--mode process|worker]
 ```
 
-`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `replay-suite` records N fake-provider runs and requires the live state, a fresh fold, a left fold, and a fold split at every point to hash the same. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--mode worker` instead SIGKILLs a worker through the API and checks that a second worker finishes the run after the lease expires. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. Traces are off unless `OTEL_TRACES_EXPORTER` is set. A collector that is down logs one warning and does not slow the run. See [docs/otel.md](docs/otel.md).
+`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `replay-suite` records N fake-provider runs and requires the live state, a fresh fold, a left fold, and a fold split at every point to hash the same. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--mode worker` instead SIGKILLs a worker through the API and checks that a second worker finishes the run after the lease expires. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. `mcp serve` is the other direction: Conductor as an MCP server for Claude Desktop or Cursor ([docs/mcp-server.md](docs/mcp-server.md)). Traces are off unless `OTEL_TRACES_EXPORTER` is set. A collector that is down logs one warning and does not slow the run. See [docs/otel.md](docs/otel.md).
 
 Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
 
@@ -243,8 +280,10 @@ git config core.hooksPath .githooks
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-uv run pytest
+uv run pytest -m "not live"
 ```
+
+`-m "not live"` leaves out the tests marked `live`, which make one real call each (a fraction of a cent) when that provider's key is in your shell or `.env`. They skip without a key, and CI never runs them. `uv run pytest -m live` runs only those.
 
 The API:
 
@@ -369,19 +408,19 @@ Done:
 - `eval_jobs` rows a Python claim takes with `FOR UPDATE SKIP LOCKED`. Not yet moved onto the run queue (ADR 0011).
 - A TypeScript API and orchestrator in `api/`: runs, cancel, resume, and a lease sweep over a `run_jobs` queue in Postgres. `conductor worker` claims jobs with `FOR UPDATE SKIP LOCKED`. The CLI goes through the API; `--direct` keeps the in-process path.
 - A replay-determinism suite and a worker-kill chaos mode in CI.
+- A model router (ADR 0012): Anthropic, OpenAI, Gemini, and any OpenAI-compatible server; tool calls normalized to `schemas/tools/`; structured output with one repair; retries with full jitter; a worst-case budget check before every call; no guessed prices; a fallback chain across providers.
+- `conductor mcp serve`: runs as MCP tools for Claude Desktop or Cursor, through the API.
 
 Next:
 
-- The router milestone: structured output, retries, budgets, cache, and MCP server mode.
+- A sandbox milestone: gVisor or Firecracker, limits, an allowlist, a warm pool, and a Playwright tool.
 - Eval attempts as `kind = 'eval'` jobs on the run queue, replacing `eval_jobs`.
 - Authentication on the API before anything is exposed beyond localhost.
 - A paid SWE-bench Lite run, only after the estimate is approved. Not measured.
 - A Grafana dashboard. Jaeger is the local trace UI. Grafana is not wired up.
-- Hosting Conductor itself as an MCP server.
 
 Later:
 
-- gVisor or Firecracker, and a warm sandbox pool.
 - A GitHub App.
 - A GRPO and LoRA training gym.
 

@@ -75,6 +75,10 @@ def run_spec(settings: Settings, task: str) -> dict[str, Any]:
         "sandbox_allow": settings.sandbox_allow,
         "fallback": settings.fallback,
         "mcp_command": settings.mcp_command,
+        "base_url": settings.base_url,
+        "retry_attempts": settings.retry_attempts,
+        "price": settings.price_payload(),
+        "response_schema": settings.response_schema,
         # Absolute, so the worker writes where this shell expects regardless
         # of the worker's own working directory.
         "workspace_root": str(settings.workspace_root.resolve()),

@@ -57,6 +57,11 @@ class ModelRequest:
     # Empty for ordinary runs. Eval attempts set this so pass@k is not one
     # cached answer counted k times. See docs/adr/0007-eval-methodology.md.
     cache_salt: str = ""
+    # JSON Schema the final answer must match. None: free text. See ADR 0012.
+    response_schema: dict[str, Any] | None = None
+    # openai_compat endpoint. Part of the cache key: one model id served by
+    # two different servers is two different models.
+    base_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -73,6 +78,12 @@ class ModelResponse:
     # Set when a fallback provider produced this response. The event log keeps
     # it so a resume can show who was asked and who answered.
     fallback_from: str | None = None
+    # Provider calls this step took: retries, fallbacks, and a structured
+    # output repair each count one. Zero on a cache hit.
+    attempts: int = 1
+    # True when the first answer failed the response schema and a repair
+    # call produced this one.
+    repaired: bool = False
 
 
 def message_to_dict(message: Message) -> dict[str, Any]:
@@ -112,6 +123,8 @@ def response_to_dict(response: ModelResponse) -> dict[str, Any]:
         "stop_reason": response.stop_reason,
         "cached": response.cached,
         "fallback_from": response.fallback_from,
+        "attempts": response.attempts,
+        "repaired": response.repaired,
     }
 
 
@@ -136,4 +149,6 @@ def response_from_dict(payload: dict[str, Any]) -> ModelResponse:
         stop_reason=payload.get("stop_reason"),
         cached=bool(payload.get("cached")),
         fallback_from=str(payload["fallback_from"]) if payload.get("fallback_from") else None,
+        attempts=int(payload.get("attempts") or 1),
+        repaired=bool(payload.get("repaired")),
     )

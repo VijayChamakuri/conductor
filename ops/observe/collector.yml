@@ -1,0 +1,60 @@
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch:
+    timeout: 1s
+  filter/steps:
+    error_mode: ignore
+    traces:
+      span:
+        - 'name != "conductor.step"'
+
+connectors:
+  spanmetrics:
+    namespace: conductor.spanmetrics
+    exclude_dimensions: [service.name, span.name, span.kind, status.code]
+    dimensions:
+      - name: status
+        default: ok
+    histogram:
+      unit: s
+      explicit:
+        buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 30s, 60s, 120s]
+    exemplars:
+      enabled: true
+    metrics_flush_interval: 3s
+    resource_metrics_key_attributes: [service.name]
+
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+  prometheus:
+    endpoint: 0.0.0.0:9464
+    enable_open_metrics: true
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/tempo]
+    traces/spanmetrics:
+      receivers: [otlp]
+      processors: [filter/steps]
+      exporters: [spanmetrics]
+    metrics:
+      receivers: [otlp, spanmetrics]
+      exporters: [prometheus]

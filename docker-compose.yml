@@ -10,7 +10,7 @@ services:
       POSTGRES_PASSWORD: conductor
       POSTGRES_DB: conductor
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${CONDUCTOR_POSTGRES_PORT:-5432}:5432"
     volumes:
       - conductor_pg:/var/lib/postgresql/data
     healthcheck:
@@ -19,14 +19,51 @@ services:
       timeout: 5s
       retries: 30
 
-  # Optional. `docker compose --profile otel up -d` only.
-  # Jaeger UI is http://127.0.0.1:16686. OTLP HTTP is port 4318.
-  jaeger:
-    image: jaegertracing/all-in-one:1.62.0
-    profiles: ["otel"]
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.136.0
+    profiles: [observe]
+    command: ["--config=/etc/otelcol-contrib/conductor.yml"]
+    volumes:
+      - ./ops/observe/collector.yml:/etc/otelcol-contrib/conductor.yml:ro
     ports:
-      - "16686:16686"
-      - "4318:4318"
+      - "127.0.0.1:${CONDUCTOR_OTLP_GRPC_PORT:-4317}:4317"
+      - "127.0.0.1:${CONDUCTOR_OTLP_HTTP_PORT:-4318}:4318"
+
+  tempo:
+    image: grafana/tempo:2.8.3
+    profiles: [observe]
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes:
+      - ./ops/observe/tempo.yml:/etc/tempo.yml:ro
+    tmpfs:
+      - /tmp/tempo:uid=10001,gid=10001,mode=0700,size=256m
+
+  prometheus:
+    image: prom/prometheus:v3.6.0
+    profiles: [observe]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --enable-feature=exemplar-storage
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./ops/observe/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - conductor_prometheus:/prometheus
+
+  grafana:
+    image: grafana/grafana:12.2.0
+    profiles: [observe]
+    ports:
+      - "127.0.0.1:${CONDUCTOR_GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./ops/observe/grafana.ini:/etc/grafana/grafana.ini:ro
+      - ./ops/observe/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/observe/dashboards:/etc/grafana/dashboards:ro
+    depends_on: [otel-collector, tempo, prometheus]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3000/api/health && wget -qO /dev/null http://tempo:3200/ready && wget -qO /dev/null http://prometheus:9090/-/ready && wget -qO /dev/null http://otel-collector:13133/"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
 
   # Optional. `docker compose --profile api up -d --wait` only.
   # TypeScript API + orchestrator on http://127.0.0.1:8787 (ADR 0011).
@@ -40,8 +77,10 @@ services:
       DATABASE_URL: postgresql://conductor:conductor@postgres:5432/conductor
       HOST: 0.0.0.0
       PORT: "8787"
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_SDK_DISABLED: ${OTEL_SDK_DISABLED:-}
     ports:
-      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:${CONDUCTOR_API_PORT:-8787}:8787"
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,3 +92,4 @@ services:
 
 volumes:
   conductor_pg:
+  conductor_prometheus:

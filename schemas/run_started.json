@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RunStarted payload",
+  "description": "The first event of every run. Written by conductor.loop.prepare_run (--direct) and by the API's POST /runs. conductor.fold reads it on every resume. Both writers validate against this file in their tests.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "task",
+    "provider",
+    "model",
+    "workspace",
+    "system",
+    "budget",
+    "temperature",
+    "max_output_tokens",
+    "thinking",
+    "effort",
+    "cache_enabled",
+    "cache_salt"
+  ],
+  "properties": {
+    "run_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "task": { "type": "string", "minLength": 1 },
+    "provider": { "enum": ["anthropic", "openai", "groq", "ollama", "gemini", "fake"] },
+    "model": { "type": "string", "minLength": 1 },
+    "workspace": { "type": "string", "minLength": 1 },
+    "system": { "type": "string", "minLength": 1 },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_dollars", "max_tokens", "max_wall_seconds", "max_steps"],
+      "properties": {
+        "max_dollars": { "type": "string", "pattern": "^\\d+(\\.\\d+)?$" },
+        "max_tokens": { "type": "integer", "minimum": 1 },
+        "max_wall_seconds": { "type": "number", "minimum": 0 },
+        "max_steps": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "temperature": { "type": "number", "minimum": 0 },
+    "max_output_tokens": { "type": "integer", "minimum": 1 },
+    "thinking": { "enum": ["disabled", "adaptive"] },
+    "effort": { "enum": ["low", "medium", "high", "xhigh", "max"] },
+    "cache_enabled": { "type": "boolean" },
+    "cache_salt": { "type": "string" }
+  }
+}

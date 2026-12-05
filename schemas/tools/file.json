@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "file",
+  "description": "Read, write, or patch a text file inside the workspace. Paths are relative. patch replaces one exact occurrence of old_string.",
+  "type": "object",
+  "properties": {
+    "operation": {
+      "type": "string",
+      "enum": [
+        "read",
+        "write",
+        "patch"
+      ],
+      "description": "read needs path. write also needs content. patch also needs old_string and new_string."
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "content": {
+      "type": "string",
+      "description": "Full new contents. Required for write."
+    },
+    "old_string": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact text to replace. Required for patch. Must match once."
+    },
+    "new_string": {
+      "type": "string",
+      "description": "Replacement text. Required for patch."
+    }
+  },
+  "required": [
+    "operation",
+    "path"
+  ],
+  "additionalProperties": false
+}

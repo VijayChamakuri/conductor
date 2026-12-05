@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "http",
+  "description": "Send an HTTP GET or POST request and return the status and body. Only http and https URLs are allowed. Redirects are not followed.",
+  "type": "object",
+  "properties": {
+    "method": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "POST"
+      ]
+    },
+    "url": {
+      "type": "string",
+      "minLength": 1
+    },
+    "headers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Optional request headers."
+    },
+    "body": {
+      "type": "string",
+      "description": "Raw request body. POST only."
+    },
+    "timeout_seconds": {
+      "type": "number",
+      "minimum": 0.1,
+      "maximum": 30.0
+    }
+  },
+  "required": [
+    "method",
+    "url"
+  ],
+  "additionalProperties": false
+}

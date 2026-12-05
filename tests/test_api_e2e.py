@@ -118,3 +118,29 @@ def test_a_killed_worker_is_replaced_through_the_api(store: Store, settings: Set
         "tool",
         "observation",
     ]
+
+
+def test_mcp_server_drives_a_real_run_through_the_api(
+    store: Store, workers: list[subprocess.Popen[bytes]]
+) -> None:
+    import json
+    import time
+
+    from conductor.mcp.stdio import McpStdioClient
+
+    del store, workers
+    client = McpStdioClient([sys.executable, "-m", "conductor", "mcp", "serve"])
+    try:
+        started = json.loads(client.call("start_run", {"task": "Create hello.txt"}).output)
+        status = "running"
+        for _ in range(200):
+            detail = json.loads(client.call("get_run", {"run_id": started["run_id"]}).output)
+            status = detail["status"]
+            if status != "running":
+                break
+            time.sleep(0.1)
+    finally:
+        client.close()
+    assert status == "completed"
+    assert detail["job_state"] == "succeeded"
+    assert detail["answer"] == "Wrote hello.txt in the workspace."

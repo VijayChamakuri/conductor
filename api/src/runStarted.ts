@@ -35,6 +35,9 @@ export function buildRunStart(spec: CreateRunRequest, runId: string, systemPromp
     effort: spec.effort,
     cache_enabled: spec.cache_enabled,
     cache_salt: spec.cache_salt,
+    base_url: spec.base_url,
+    price: spec.price,
+    response_schema: spec.response_schema,
   };
   // Settings.public_dict(): the non-secret fields a resume reads back.
   const config = {
@@ -54,6 +57,7 @@ export function buildRunStart(spec: CreateRunRequest, runId: string, systemPromp
     cache_salt: spec.cache_salt,
     fallback: spec.fallback,
     mcp_command: spec.mcp_command,
+    retry_attempts: spec.retry_attempts,
   };
   return { workspaceDir, payload, config };
 }

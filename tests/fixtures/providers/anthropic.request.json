@@ -1,0 +1,108 @@
+{
+  "model": "MODEL_A",
+  "max_tokens": 256,
+  "system": "You are a test.",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Create hello.txt"
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "call_1",
+          "name": "file",
+          "input": {
+            "operation": "write",
+            "path": "hello.txt",
+            "content": "hi\n"
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "tool_result",
+          "tool_use_id": "call_1",
+          "content": "wrote hello.txt (3 bytes)"
+        }
+      ]
+    }
+  ],
+  "tools": [
+    {
+      "name": "shell",
+      "description": "Run a shell command in the workspace directory. stdout and stderr are captured. The command is killed if it exceeds the timeout.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "command": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Shell command to run."
+          },
+          "timeout_seconds": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 60.0,
+            "description": "Kill the command after this many seconds. Default 30."
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "file",
+      "description": "Read, write, or patch a text file inside the workspace. Paths are relative. patch replaces one exact occurrence of old_string.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "patch"
+            ],
+            "description": "read needs path. write also needs content. patch also needs old_string and new_string."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "content": {
+            "type": "string",
+            "description": "Full new contents. Required for write."
+          },
+          "old_string": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Exact text to replace. Required for patch. Must match once."
+          },
+          "new_string": {
+            "type": "string",
+            "description": "Replacement text. Required for patch."
+          }
+        },
+        "required": [
+          "operation",
+          "path"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "thinking": {
+    "type": "disabled"
+  },
+  "output_config": {
+    "effort": "low"
+  }
+}

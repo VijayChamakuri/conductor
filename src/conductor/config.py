@@ -12,10 +12,18 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 
 
 class ConfigError(Exception):
     """The process was started with a configuration that cannot be honored."""
+
+
+# Provider names a run can name. `openai_compat` is any OpenAI-style server
+# at a base URL; groq and ollama are presets of it. See ADR 0012.
+PROVIDERS: frozenset[str] = frozenset(
+    {"anthropic", "openai", "gemini", "openai_compat", "groq", "ollama", "fake"}
+)
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,17 @@ class Settings:
     # the usual none-or-allowlist choice. Not a secret and not stable
     # across processes.
     sandbox_network: str = ""
+    # openai_compat endpoint and optional key.
+    base_url: str = ""
+    openai_compat_api_key: str | None = None
+    # Provider calls per step before giving up on a retryable error.
+    retry_attempts: int = 3
+    # USD per million tokens for a model the price table does not know.
+    # Both or neither. Stored on RunStarted so a resume enforces the same cap.
+    price_in: Decimal | None = None
+    price_out: Decimal | None = None
+    # JSON Schema the final answer must match. Stored on RunStarted.
+    response_schema: dict[str, Any] | None = None
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -104,8 +123,13 @@ class Settings:
             sandbox_pids=_int(env, "CONDUCTOR_SANDBOX_PIDS", 128, minimum=8),
             cache_salt=env.get("CONDUCTOR_CACHE_SALT", ""),
             eval_max_dollars=_decimal(env, "CONDUCTOR_EVAL_MAX_DOLLARS", "2"),
-            fallback=env.get("CONDUCTOR_FALLBACK", "").strip().lower(),
+            fallback=env.get("CONDUCTOR_FALLBACK", "").strip(),
             mcp_command=env.get("CONDUCTOR_MCP", "").strip(),
+            base_url=env.get("CONDUCTOR_OPENAI_COMPAT_BASE_URL", "").strip(),
+            openai_compat_api_key=_blank_to_none(env.get("CONDUCTOR_OPENAI_COMPAT_API_KEY")),
+            retry_attempts=_int(env, "CONDUCTOR_RETRY_ATTEMPTS", 3, minimum=1),
+            price_in=_optional_decimal(env, "CONDUCTOR_PRICE_IN"),
+            price_out=_optional_decimal(env, "CONDUCTOR_PRICE_OUT"),
         )
 
     def public_dict(self) -> dict[str, object]:
@@ -128,7 +152,17 @@ class Settings:
             "cache_salt": self.cache_salt,
             "fallback": self.fallback,
             "mcp_command": self.mcp_command,
+            "retry_attempts": self.retry_attempts,
         }
+
+    def price_payload(self) -> dict[str, str] | None:
+        """The price override as RunStarted stores it, or None."""
+
+        if self.price_in is None and self.price_out is None:
+            return None
+        if self.price_in is None or self.price_out is None:
+            raise ConfigError("--price-in and --price-out go together")
+        return {"input_per_million": str(self.price_in), "output_per_million": str(self.price_out)}
 
 
 def load_dotenv(path: Path) -> None:
@@ -161,12 +195,18 @@ def _blank_to_none(value: str | None) -> str | None:
 
 def _provider(value: str) -> str:
     name = value.strip().lower()
-    allowed = {"anthropic", "openai", "groq", "ollama", "gemini", "fake"}
-    if name not in allowed:
+    if name not in PROVIDERS:
         raise ConfigError(
-            f"CONDUCTOR_PROVIDER must be one of {', '.join(sorted(allowed))}, got {value!r}"
+            f"CONDUCTOR_PROVIDER must be one of {', '.join(sorted(PROVIDERS))}, got {value!r}"
         )
     return name
+
+
+def _optional_decimal(env: Mapping[str, str], key: str) -> Decimal | None:
+    raw = env.get(key, "").strip()
+    if not raw:
+        return None
+    return _decimal(env, key, raw)
 
 
 def _choice(value: str, allowed: set[str], label: str) -> str:

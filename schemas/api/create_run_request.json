@@ -13,9 +13,10 @@
       "enum": [
         "anthropic",
         "openai",
+        "gemini",
+        "openai_compat",
         "groq",
         "ollama",
-        "gemini",
         "fake"
       ]
     },
@@ -121,6 +122,57 @@
       "type": "integer",
       "minimum": 1,
       "maximum": 10
+    },
+    "base_url": {
+      "default": "",
+      "type": "string"
+    },
+    "retry_attempts": {
+      "default": 3,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "price": {
+      "default": null,
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "input_per_million": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?$"
+            },
+            "output_per_million": {
+              "type": "string",
+              "pattern": "^\\d+(\\.\\d+)?$"
+            }
+          },
+          "required": [
+            "input_per_million",
+            "output_per_million"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "response_schema": {
+      "default": null,
+      "anyOf": [
+        {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "required": [

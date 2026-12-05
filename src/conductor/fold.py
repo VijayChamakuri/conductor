@@ -75,6 +75,10 @@ class RunState:
     effort: str = "low"
     cache_enabled: bool = True
     cache_salt: str = ""
+    # Fields RunStarted gained in milestone 3. Older runs fold to the defaults.
+    base_url: str = ""
+    price: dict[str, str] | None = None
+    response_schema: dict[str, Any] | None = None
     messages: tuple[Message, ...] = ()
     pending_tools: tuple[PendingTool, ...] = ()
     completed_tools: tuple[CompletedTool, ...] = ()
@@ -183,6 +187,13 @@ def _apply_started(state: RunState, payload: dict[str, Any]) -> RunState:
         effort=str(payload.get("effort") or "low"),
         cache_enabled=bool(payload.get("cache_enabled", True)),
         cache_salt=str(payload.get("cache_salt") or ""),
+        base_url=str(payload.get("base_url") or ""),
+        price=dict(payload["price"]) if isinstance(payload.get("price"), dict) else None,
+        response_schema=(
+            dict(payload["response_schema"])
+            if isinstance(payload.get("response_schema"), dict)
+            else None
+        ),
         messages=(Message(role="user", content=task),),
     )
 

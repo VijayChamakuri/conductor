@@ -45,7 +45,7 @@ from conductor.api_client import (
     run_spec,
 )
 from conductor.chaos import ChaosError, run_chaos, run_worker_chaos
-from conductor.config import ConfigError, Settings, load_dotenv
+from conductor.config import PROVIDERS, ConfigError, Settings, load_dotenv
 from conductor.eval.compare import compare_files, write_baseline
 from conductor.eval.report import load_result, render_markdown, render_trace
 from conductor.eval.runner import EvalDatabaseError, run_eval
@@ -56,7 +56,8 @@ from conductor.fold import RunState, fold
 from conductor.loop import CrashRequested, LoopHooks, start_run
 from conductor.mcp.stdio import McpError
 from conductor.models.base import ModelProvider
-from conductor.models.router import build_provider
+from conductor.models.router import build_provider, check_runnable, split_model
+from conductor.models.structured import validate_schema
 from conductor.otel import init_tracing
 from conductor.replay import verify_log
 from conductor.replay_suite import run_replay_suite
@@ -83,6 +84,10 @@ app.add_typer(db_app, name="db")
 app.add_typer(eval_app, name="eval")
 app.add_typer(swe_app, name="swebench")
 app.add_typer(retrieval_app, name="retrieval")
+mcp_app = typer.Typer(
+    add_completion=False, no_args_is_help=True, help="Conductor as an MCP server."
+)
+app.add_typer(mcp_app, name="mcp")
 
 
 def main() -> None:
@@ -116,9 +121,15 @@ def run(
     task: Annotated[str, typer.Argument(help="What the agent should do.")],
     provider: Annotated[
         str | None,
-        typer.Option("--provider", help="anthropic, openai, groq, ollama, gemini, or fake."),
+        typer.Option(
+            "--provider",
+            help="anthropic, openai, gemini, openai_compat, groq, ollama, or fake.",
+        ),
     ] = None,
-    model: Annotated[str | None, typer.Option("--model", help="Model id for the provider.")] = None,
+    model: Annotated[
+        str | None,
+        typer.Option("--model", help="Model id, or PROVIDER:MODEL to name both."),
+    ] = None,
     max_steps: Annotated[int | None, typer.Option("--max-steps")] = None,
     max_dollars: Annotated[float | None, typer.Option("--max-dollars")] = None,
     max_tokens: Annotated[int | None, typer.Option("--max-tokens")] = None,
@@ -129,7 +140,10 @@ def run(
     ] = None,
     fallback: Annotated[
         str | None,
-        typer.Option("--fallback", help="Provider to call if the primary raises ProviderError."),
+        typer.Option(
+            "--fallback",
+            help="Comma-separated PROVIDER[:MODEL] list tried in order if the primary fails.",
+        ),
     ] = None,
     mcp: Annotated[
         str | None,
@@ -148,6 +162,25 @@ def run(
             ),
         ),
     ] = None,
+    base_url: Annotated[
+        str | None,
+        typer.Option("--base-url", help="openai_compat endpoint, e.g. http://127.0.0.1:8000/v1."),
+    ] = None,
+    retries: Annotated[
+        int | None, typer.Option("--retries", help="Provider calls per step (default 3).")
+    ] = None,
+    price_in: Annotated[
+        float | None,
+        typer.Option("--price-in", help="USD per million input tokens, for unpriced models."),
+    ] = None,
+    price_out: Annotated[
+        float | None,
+        typer.Option("--price-out", help="USD per million output tokens, for unpriced models."),
+    ] = None,
+    response_schema: Annotated[
+        str | None,
+        typer.Option("--response-schema", help="JSON Schema file the final answer must match."),
+    ] = None,
     direct: Annotated[bool, typer.Option("--direct", help=_DIRECT_HELP)] = False,
     wait: Annotated[float, typer.Option("--wait", help=_WAIT_HELP)] = 600.0,
 ) -> None:
@@ -163,7 +196,13 @@ def run(
         sandbox=sandbox,
         fallback=fallback,
         mcp=mcp,
+        base_url=base_url,
+        retries=retries,
+        price_in=price_in,
+        price_out=price_out,
+        response_schema=response_schema,
     )
+    _check_runnable(settings)
     if not direct:
         if crash_after is not None:
             raise _fail("--crash-after stops this process, so it needs --direct")
@@ -487,6 +526,18 @@ def _echo_job(job: dict[str, Any] | None) -> None:
     if job.get("last_error"):
         line += f" last_error: {job['last_error']}"
     typer.echo(line)
+
+
+@mcp_app.command("serve")
+def mcp_serve() -> None:
+    """Serve start_run, get_run, list_runs, cancel_run, and resume_run over stdio MCP.
+
+    Every tool calls the API at CONDUCTOR_API_URL. See docs/mcp-server.md.
+    """
+
+    from conductor.mcp.server import main as serve
+
+    serve(_settings())
 
 
 @db_app.command("init")
@@ -915,15 +966,39 @@ def _settings(
     sandbox: str | None = None,
     fallback: str | None = None,
     mcp: str | None = None,
+    base_url: str | None = None,
+    retries: int | None = None,
+    price_in: float | None = None,
+    price_out: float | None = None,
+    response_schema: str | None = None,
 ) -> Settings:
     try:
         settings = Settings.from_env()
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     if provider is not None:
-        settings = replace(settings, provider=provider.strip().lower())
+        name = provider.strip().lower()
+        if name not in PROVIDERS:
+            raise _fail(f"--provider must be one of {', '.join(sorted(PROVIDERS))}")
+        settings = replace(settings, provider=name)
     if model is not None:
-        settings = replace(settings, model=model)
+        # --model PROVIDER:MODEL names both. A bare id keeps the provider.
+        named, model_id = split_model(model)
+        if named is not None and provider is not None and named != settings.provider:
+            raise _fail(f"--provider {settings.provider} disagrees with --model {model}")
+        settings = replace(settings, model=model_id, provider=named or settings.provider)
+    if base_url is not None:
+        settings = replace(settings, base_url=base_url.strip())
+    if retries is not None:
+        if retries < 1:
+            raise _fail("--retries must be >= 1")
+        settings = replace(settings, retry_attempts=retries)
+    if price_in is not None:
+        settings = replace(settings, price_in=Decimal(str(price_in)))
+    if price_out is not None:
+        settings = replace(settings, price_out=Decimal(str(price_out)))
+    if response_schema is not None:
+        settings = replace(settings, response_schema=_load_schema(response_schema))
     if max_steps is not None:
         settings = replace(settings, max_steps=max_steps)
     if max_dollars is not None:
@@ -935,10 +1010,31 @@ def _settings(
     if sandbox is not None:
         settings = replace(settings, sandbox=sandbox.strip().lower())
     if fallback is not None:
-        settings = replace(settings, fallback=fallback.strip().lower())
+        settings = replace(settings, fallback=fallback.strip())
     if mcp is not None:
         settings = replace(settings, mcp_command=mcp.strip())
     return settings
+
+
+def _load_schema(path: str) -> dict[str, Any]:
+    try:
+        schema = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise _fail(f"--response-schema {path}: {exc}") from exc
+    if not isinstance(schema, dict):
+        raise _fail(f"--response-schema {path} must hold a JSON object")
+    try:
+        validate_schema(schema)
+    except ValueError as exc:
+        raise _fail(str(exc)) from exc
+    return schema
+
+
+def _check_runnable(settings: Settings) -> None:
+    try:
+        check_runnable(settings)
+    except ConfigError as exc:
+        raise _fail(str(exc)) from exc
 
 
 def _open_store(settings: Settings) -> Store:

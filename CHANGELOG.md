@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Model router (ADR 0012). Adapters for `anthropic`, `openai`, `gemini` (native `generateContent`), and `openai_compat` (any OpenAI-style server at `--base-url` / `CONDUCTOR_OPENAI_COMPAT_BASE_URL`). `--model PROVIDER:MODEL`. Tool calls normalized to `schemas/tools/`.
+- Structured output: `--response-schema FILE`, mapped to each provider's native mechanism and validated with `jsonschema`, with one repair call before `RunFailed` (`error_type: structured_output`).
+- Retries with exponential backoff and full jitter on 429, 5xx, timeouts, and connection errors, honoring `Retry-After` (`--retries`, `CONDUCTOR_RETRY_ATTEMPTS`). `ModelResponded.attempts` and `repaired` are recorded, with `schemas/events/model_responded.json`.
+- A worst-case budget check before every model call that is not a cache hit. A call that could cross the dollar or token cap is refused with `BudgetExceeded` and the projection.
+- `--price-in` / `--price-out` (`CONDUCTOR_PRICE_IN` / `CONDUCTOR_PRICE_OUT`) for models the price table does not know. Without them such a run refuses to start.
+- `--fallback` takes a chain of `PROVIDER[:MODEL]` specs across providers.
+- `conductor mcp serve`: a stdio MCP server with `start_run`, `get_run`, `list_runs`, `cancel_run`, and `resume_run`, through the API. Schemas in `schemas/mcp/`. See `docs/mcp-server.md`.
+- `python -m conductor.models.stub_server`, an OpenAI-compatible stub for `openai_compat` checks.
+- Optional `live` tests, one call per provider, skipped without that provider's key. Exclude with `-m "not live"`.
+
 - TypeScript API and orchestrator in `api/` (Node 22, Fastify, pg, zod). `POST /runs` writes the run, `RunStarted`, and a queued job in one transaction. `GET /runs`, `GET /runs/:id`, `POST /runs/:id/cancel`, `POST /runs/:id/resume`, `GET /healthz`. The orchestrator requeues expired leases or fails them at `max_attempts`, through a pure state machine tested with fast-check. ADR 0011 supersedes ADR 0002.
 - `run_jobs` queue (migration 003) and `conductor worker --id WORKER_ID --concurrency N`: SKIP LOCKED claims, lease heartbeats, guarded outcomes, SIGTERM drains and releases.
 - `conductor run`, `resume`, `show`, and the new `cancel` go through the API (`CONDUCTOR_API_URL`). `--direct` keeps the in-process path. `--wait` bounds how long `run` and `resume` follow a run; exit 4 means still running.
@@ -17,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Gemini uses its native API, not the OpenAI-compatible endpoint, and is no longer priced at zero.
+- The orchestrator closes a run whose last attempt's lease expired: `RunFailed` (`error_type: lease_exhausted`) in the same transaction as the job's `failed`.
+- A worker fails a job at once, without retrying, when its run is missing or has no `RunStarted`.
+- `RunStarted` gained `base_url`, `price`, and `response_schema`; the run config gained `retry_attempts`.
 - The store refuses an append to a run that already has a terminal event (`RunClosed`). The loop treats it as "someone closed this run" and returns the folded state.
 - Migrations take a transaction advisory lock, shared with the API's runner.
 - The demo, `docs/otel.md`, and process-mode chaos use `--direct`.

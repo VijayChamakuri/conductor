@@ -57,10 +57,56 @@ describe("sweepExpiredLeases", () => {
     expect(row.last_error).toContain("ghost#0");
   });
 
-  it("fails a job whose last attempt's lease expired", async () => {
+  it("fails a job whose last attempt's lease expired and closes its run in the same sweep", async () => {
     const id = await leased(3, 3, "-1 second");
     await sweepExpiredLeases(pool);
     expect(await job(id)).toMatchObject({ state: "failed", attempts: 3, lease_owner: null });
+    const run = await pool.query<{ status: string; run_id: string }>(
+      "SELECT r.status, r.id AS run_id FROM runs r JOIN run_jobs j ON j.run_id = r.id WHERE j.id = $1",
+      [id],
+    );
+    expect(run.rows[0]?.status).toBe("failed");
+    const events = await pool.query<{ seq: number; type: string; payload: { error_type?: string; error?: string } }>(
+      "SELECT seq, type, payload FROM events WHERE run_id = $1 ORDER BY seq",
+      [run.rows[0]?.run_id],
+    );
+    expect(events.rows.map((row) => [row.seq, row.type])).toEqual([
+      [1, "RunStarted"],
+      [2, "RunFailed"],
+    ]);
+    expect(events.rows[1]?.payload.error_type).toBe("lease_exhausted");
+    expect(events.rows[1]?.payload.error).toContain("ghost#0");
+  });
+
+  it("requeueing a lease with attempts left does not touch the run", async () => {
+    const id = await leased(1, 3, "-1 second");
+    await sweepExpiredLeases(pool);
+    const run = await pool.query<{ status: string; events: string }>(
+      `SELECT r.status, (SELECT count(*) FROM events e WHERE e.run_id = r.id) AS events
+       FROM runs r JOIN run_jobs j ON j.run_id = r.id WHERE j.id = $1`,
+      [id],
+    );
+    expect(run.rows[0]).toMatchObject({ status: "running", events: "1" });
+  });
+
+  it("leaves an exhausted job for the next sweep while a cancel holds the run row", async () => {
+    const id = await leased(3, 3, "-1 second");
+    const runId = (
+      await pool.query<{ run_id: string }>("SELECT run_id FROM run_jobs WHERE id = $1", [id])
+    ).rows[0]?.run_id;
+    const holder = await pool.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT id FROM runs WHERE id = $1 FOR UPDATE", [runId]);
+      const swept = await sweepExpiredLeases(pool);
+      expect(swept.map((result) => result.jobId)).not.toContain(id);
+      expect((await job(id)).state).toBe("running");
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+    await sweepExpiredLeases(pool);
+    expect((await job(id)).state).toBe("failed");
   });
 
   it("leaves a live lease alone", async () => {

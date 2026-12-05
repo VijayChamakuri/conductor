@@ -173,6 +173,33 @@
           "type": "null"
         }
       ]
+    },
+    "sandbox_runtime": {
+      "default": "docker",
+      "type": "string",
+      "enum": [
+        "docker",
+        "gvisor"
+      ]
+    },
+    "allow_hosts": {
+      "default": [],
+      "maxItems": 50,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(\\*\\.)?[a-z0-9.-]+$"
+      }
+    },
+    "sandbox_timeout": {
+      "default": 60,
+      "type": "number",
+      "minimum": 1,
+      "maximum": 600
+    },
+    "sandbox_browser": {
+      "default": false,
+      "type": "boolean"
     }
   },
   "required": [

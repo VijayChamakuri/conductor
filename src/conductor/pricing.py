@@ -130,6 +130,12 @@ def override_price(raw: object) -> ModelPrice | None:
     )
 
 
+def priced_models() -> list[str]:
+    """Anthropic model ids with a row. The API reads these via schemas/run_defaults.json."""
+
+    return [model_id for model_id, _price in _PRICES]
+
+
 def lookup_price(model: str) -> tuple[ModelPrice, bool]:
     """Return `(price, known)`. `known` is False when the fallback was used."""
 

@@ -22,6 +22,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
+from conductor.eval.bootstrap import Interval, paired_bootstrap
 from conductor.eval.report import format_usd, load_result
 
 SCHEMA = "conductor.eval.baseline/v1"
@@ -62,14 +63,25 @@ class CompareReport:
     tasks: tuple[TaskDiff, ...]
     ceilings: tuple[CeilingDiff, ...]
     notes: tuple[str, ...]
+    significance: bool = False
+    pass_mean_diff: float | None = None
+    pass_ci_low: float | None = None
+    pass_ci_high: float | None = None
+    cost_mean_diff: float | None = None
+    cost_ci_low: float | None = None
+    cost_ci_high: float | None = None
 
     @property
     def ok(self) -> bool:
+        if any(item.exceeded for item in self.ceilings):
+            return False
+        if self.significance:
+            if self.pass_ci_high is not None and self.pass_ci_high < 0:
+                return False
+            return not (self.cost_ci_low is not None and self.cost_ci_low > 0)
         if self.current_solved < self.baseline_solved:
             return False
-        if any(task.verdict in {"regression", "missing"} for task in self.tasks):
-            return False
-        return all(not item.exceeded for item in self.ceilings)
+        return not any(task.verdict in {"regression", "missing"} for task in self.tasks)
 
     def render(self) -> str:
         lines = [
@@ -93,6 +105,7 @@ class CompareReport:
         for item in self.ceilings:
             verdict = "regression" if item.exceeded else "ok"
             lines.append(f"| {item.name} | {item.limit} | {item.current} | {verdict} |")
+        lines.extend(["", _ci_line(self)])
         if self.notes:
             lines.extend(["", "Notes", ""])
             lines.extend(f"- {note}" for note in self.notes)
@@ -100,12 +113,13 @@ class CompareReport:
         return "\n".join(lines)
 
 
-def compare_files(baseline: Path, current: Path) -> CompareReport:
+def compare_files(baseline: Path, current: Path, *, significance: bool = False) -> CompareReport:
     return compare_payloads(
         load_result(baseline),
         load_result(current),
         baseline_name=str(baseline),
         current_name=str(current),
+        significance=significance,
     )
 
 
@@ -115,6 +129,7 @@ def compare_payloads(
     *,
     baseline_name: str = "baseline",
     current_name: str = "current",
+    significance: bool = False,
 ) -> CompareReport:
     base_tasks = _tasks(baseline)
     current_tasks = _tasks(current)
@@ -126,6 +141,7 @@ def compare_payloads(
     diffs = _diff_tasks(base_tasks, current_tasks)
     ceiling_diffs = _diff_ceilings(ceilings, current_billed, current_tokens)
     notes = _notes(baseline, current, base_solved, current_solved)
+    pass_ci, cost_ci = _intervals(base_tasks, current_tasks, baseline, current)
     return CompareReport(
         baseline_name=baseline_name,
         current_name=current_name,
@@ -134,7 +150,82 @@ def compare_payloads(
         tasks=tuple(diffs),
         ceilings=tuple(ceiling_diffs),
         notes=tuple(notes),
+        significance=significance,
+        pass_mean_diff=None if pass_ci is None else pass_ci.mean,
+        pass_ci_low=None if pass_ci is None else pass_ci.low,
+        pass_ci_high=None if pass_ci is None else pass_ci.high,
+        cost_mean_diff=None if cost_ci is None else cost_ci.mean,
+        cost_ci_low=None if cost_ci is None else cost_ci.low,
+        cost_ci_high=None if cost_ci is None else cost_ci.high,
     )
+
+
+def _intervals(
+    base_tasks: list[TaskSnapshot],
+    current_tasks: list[TaskSnapshot],
+    baseline: dict[str, Any],
+    current: dict[str, Any],
+) -> tuple[Interval | None, Interval | None]:
+    base_by = {task.id: task for task in base_tasks}
+    current_by = {task.id: task for task in current_tasks}
+    paired = [
+        task_id
+        for task_id, task in base_by.items()
+        if task_id in current_by and task.attempts and current_by[task_id].attempts
+    ]
+    if not paired:
+        return None, None
+    pass_ci = paired_bootstrap(
+        [base_by[task_id].successes / base_by[task_id].attempts for task_id in paired],
+        [current_by[task_id].successes / current_by[task_id].attempts for task_id in paired],
+    )
+    base_cost = _task_costs(baseline)
+    current_cost = _task_costs(current)
+    cost_ids = [task_id for task_id in paired if task_id in base_cost and task_id in current_cost]
+    cost_ci = None
+    if cost_ids:
+        cost_ci = paired_bootstrap(
+            [base_cost[task_id] for task_id in cost_ids],
+            [current_cost[task_id] for task_id in cost_ids],
+        )
+    return pass_ci, cost_ci
+
+
+def _task_costs(payload: dict[str, Any]) -> dict[str, float]:
+    raw = payload.get("tasks")
+    if not isinstance(raw, list):
+        return {}
+    costs: dict[str, float] = {}
+    for item in raw:
+        if not isinstance(item, dict) or "model_cost_usd" not in item:
+            continue
+        try:
+            costs[str(item["id"])] = float(item["model_cost_usd"])
+        except (TypeError, ValueError):
+            continue
+    return costs
+
+
+def _ci_line(report: CompareReport) -> str:
+    if report.pass_ci_low is None or report.pass_ci_high is None or report.pass_mean_diff is None:
+        return "Paired bootstrap 95% CI: n/a"
+    text = (
+        f"Paired bootstrap 95% CI pass@1 diff {report.pass_mean_diff:.4f} "
+        f"[{report.pass_ci_low:.4f}, {report.pass_ci_high:.4f}]"
+    )
+    has_cost = (
+        report.cost_ci_low is not None
+        and report.cost_ci_high is not None
+        and report.cost_mean_diff is not None
+    )
+    if has_cost:
+        text += (
+            f"; cost diff {report.cost_mean_diff:.8f} "
+            f"[{report.cost_ci_low:.8f}, {report.cost_ci_high:.8f}]"
+        )
+    if report.significance:
+        text += "; significance mode"
+    return text
 
 
 def baseline_from_result(result: dict[str, Any]) -> dict[str, Any]:

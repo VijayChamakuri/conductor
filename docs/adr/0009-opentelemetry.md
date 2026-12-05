@@ -27,3 +27,7 @@ A crash can drop the span that was open. The log does not. Resume does not depen
 - CI does not run a collector.
 - The SDK is imported only when tracing is enabled.
 - Token and cost attributes are the same estimates the log stores. They are not an invoice.
+
+## Amendment (2026-12-05)
+
+A collector that refuses connections must not change the run. Spans are batched off the run thread. The export deadline is shorter than the SDK's retry sleep, so a refused port is not retried for seconds. The provider is created once per process and flushed at process exit. The first failure logs `OTLP collector unreachable at <endpoint>; traces dropped` and later failures are silent. The event log is unchanged.

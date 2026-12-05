@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "state.json",
+      "content": "{\"seats\": [{\"id\": 1, \"reserved\": true, \"name\": \"Ada\"}]}\n"
+    }
+  },
+  {"answer": "Reserved seat 1 for Ada."}
+]

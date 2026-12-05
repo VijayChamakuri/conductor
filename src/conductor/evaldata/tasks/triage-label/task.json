@@ -1,0 +1,8 @@
+{
+  "id": "triage-label",
+  "suite": "triage",
+  "prompt": "Issue: answer() should return 2 but app.py returns 1. Write label.txt whose exact contents are the characters bug followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {"type": "file_equals", "path": "label.txt", "content": "bug\n"},
+  "fixtures": ["app.py"]
+}

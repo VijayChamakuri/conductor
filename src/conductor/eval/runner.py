@@ -19,6 +19,7 @@ import json
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -27,6 +28,9 @@ from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from uuid import UUID
+
+import psycopg
 
 from conductor.config import Settings
 from conductor.eval.check import check_task
@@ -43,6 +47,11 @@ from conductor.sandbox.fixture import DockerFixture
 from conductor.store import Store
 
 ProviderFactory = Callable[[Task, int, Settings], ModelProvider]
+_READ_ATTEMPTS = 3
+
+
+class EvalDatabaseError(Exception):
+    """Postgres dropped a connection while an eval attempt was in flight."""
 
 
 @dataclass
@@ -81,6 +90,7 @@ def run_eval(
     concurrency: int,
     eval_max_dollars: Decimal,
     results_dir: Path,
+    rerun_failures: int = 0,
 ) -> dict[str, Any]:
     if k < 1:
         raise ValueError("k must be >= 1")
@@ -124,6 +134,21 @@ def run_eval(
                 if record is not None:
                     records.append(record)
 
+    if rerun_failures > 0 and stopped is None:
+        # A second attempt with a different cache salt. If it passes and the
+        # first failed, the task is flaky and the summary says so.
+        by_id = {task.id: task for task in tasks}
+        for record in list(records):
+            if record.passed or record.run_id is None:
+                continue
+            task = by_id.get(record.task_id)
+            if task is None:
+                continue
+            for _extra in range(rerun_failures):
+                records.append(
+                    _attempt(task, record.index, settings, store, provider_factory, rerun=True)
+                )
+
     payload = _assemble(
         tasks=tasks,
         records=records,
@@ -136,11 +161,38 @@ def run_eval(
     stamp = started.strftime("%Y%m%dT%H%M%SZ")
     json_path = results_dir / f"eval-{stamp}.json"
     md_path = results_dir / f"eval-{stamp}.md"
-    json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(render_markdown(payload), encoding="utf-8")
+    runs_dir = _write_raw_runs(results_dir, stamp, payload)
     payload["json_path"] = str(json_path)
     payload["markdown_path"] = str(md_path)
+    payload["runs_dir"] = str(runs_dir)
+    json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    md_path.write_text(render_markdown(payload), encoding="utf-8")
     return payload
+
+
+def _write_raw_runs(results_dir: Path, stamp: str, payload: dict[str, Any]) -> Path:
+    """One JSON file per attempt, named by run id.
+
+    The summary file is the table. These files are the raw record a later
+    worker can store on the job row without reshaping it.
+    """
+
+    runs_dir = results_dir / stamp
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    for task in payload.get("tasks") or []:
+        for attempt in task.get("attempts") or []:
+            run_id = attempt.get("run_id") or f"{task.get('id')}-{attempt.get('index')}"
+            body = {
+                "schema": "conductor.eval.run/v1",
+                "task_id": task.get("id"),
+                "run_id": attempt.get("run_id"),
+                "attempt": attempt,
+            }
+            (runs_dir / f"{run_id}.json").write_text(
+                json.dumps(body, indent=2) + "\n",
+                encoding="utf-8",
+            )
+    return runs_dir
 
 
 def _attempt(
@@ -149,10 +201,13 @@ def _attempt(
     settings: Settings,
     store: Store,
     provider_factory: ProviderFactory,
+    *,
+    rerun: bool = False,
 ) -> AttemptRecord:
+    salt = f"{task.id}:{attempt}:rerun" if rerun else f"{task.id}:{attempt}"
     salted = replace(
         settings,
-        cache_salt=f"{task.id}:{attempt}",
+        cache_salt=salt,
         max_steps=task.max_steps,
         sandbox=settings.sandbox,
     )
@@ -160,6 +215,7 @@ def _attempt(
     docker_fixture: DockerFixture | None = None
     prompt = task.prompt
     fixture_url: str | None = None
+    run_id: UUID | None = None
     try:
         if task.fixture_server is not None and salted.sandbox == "docker":
             # Internal network. Tool containers join it and open
@@ -204,7 +260,7 @@ def _attempt(
             if callable(provider_closer):
                 provider_closer()
         wall = (datetime.now(UTC) - started).total_seconds()
-        events = store.load_events(run_id)
+        events = _load_events(store, run_id)
         state = fold(events)
         passed = False
         detail = state.status
@@ -230,11 +286,45 @@ def _attempt(
             observations=_observations(events),
             **usage,
         )
+    except psycopg.OperationalError as exc:
+        raise _database_error(task.id, attempt, run_id, exc) from exc
     finally:
         if server is not None:
             server.stop()
         if docker_fixture is not None:
             docker_fixture.stop()
+
+
+def _load_events(store: Store, run_id: UUID) -> list[Event]:
+    """Read the log, retrying a dropped connection.
+
+    The store already retries a single statement. This is the eval runner's
+    own bound: the read after the attempt, which is idempotent.
+    """
+
+    last: psycopg.OperationalError | None = None
+    for attempt in range(_READ_ATTEMPTS):
+        try:
+            return store.load_events(run_id)
+        except psycopg.OperationalError as exc:
+            last = exc
+            if attempt + 1 == _READ_ATTEMPTS:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+    raise EvalDatabaseError(f"could not read events for {run_id}") from last
+
+
+def _database_error(
+    task_id: str,
+    attempt: int,
+    run_id: UUID | None,
+    exc: BaseException,
+) -> EvalDatabaseError:
+    where = f"run {run_id}" if run_id is not None else "before a run id was recorded"
+    return EvalDatabaseError(
+        f"Postgres closed the connection during eval task {task_id} "
+        f"attempt {attempt} ({where}): {exc}"
+    )
 
 
 def _copy_fixtures(task: Task, workspace: Path) -> None:

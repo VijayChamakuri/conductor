@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Sandbox (ADR 0013, `docs/sandbox.md`):
+  - `--sandbox-runtime gvisor`, which fails clearly without runsc.
+  - Limits on every container: no swap, a 64 MiB file-size cap, and a per-call timeout (`CONDUCTOR_SANDBOX_TIMEOUT`).
+  - `--allow-host` egress through a proxy on an internal network, with each decision recorded on the Observation as `egress`.
+  - A warm pool (`CONDUCTOR_SANDBOX_POOL`, default 2) that still gives every call a fresh container, and removes orphans left by dead owners.
+  - An opt-in Playwright `browser` tool (`--browser`, `docker/browser.Dockerfile`, `schemas/tools/browser.json`).
+- `tests/test_sandbox_security.py` (parametrized over the available runtimes) and `tests/test_browser_tool.py`.
+- `conductor bench warm-start` and `conductor bench load`, writing `evals/warm-start.json` and `evals/load.json` with the command, git sha, and machine.
+- `CONDUCTOR_FAKE_SCRIPT` for deterministic fake-provider demos (`docs/examples/browser-demo.json`).
+- CI job `sandbox-gvisor`: installs runsc, runs the security tests and a warm-start bench under gVisor, and uploads the bench JSON as an artifact.
+
 - Model router (ADR 0012). Adapters for `anthropic`, `openai`, `gemini` (native `generateContent`), and `openai_compat` (any OpenAI-style server at `--base-url` / `CONDUCTOR_OPENAI_COMPAT_BASE_URL`). `--model PROVIDER:MODEL`. Tool calls normalized to `schemas/tools/`.
 - Structured output: `--response-schema FILE`, mapped to each provider's native mechanism and validated with `jsonschema`, with one repair call before `RunFailed` (`error_type: structured_output`).
 - Retries with exponential backoff and full jitter on 429, 5xx, timeouts, and connection errors, honoring `Retry-After` (`--retries`, `CONDUCTOR_RETRY_ATTEMPTS`). `ModelResponded.attempts` and `repaired` are recorded, with `schemas/events/model_responded.json`.
@@ -27,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `POST /runs` rejects a model with no price (in the primary or the fallback chain) with a 400 unless the request carries `price`. The table comes from Python via `schemas/run_defaults.json`.
+- MCP `start_run` takes both `price_in` and `price_out` or neither.
+- CI runs pytest with `-m "not live"`.
 - Gemini uses its native API, not the OpenAI-compatible endpoint, and is no longer priced at zero.
 - The orchestrator closes a run whose last attempt's lease expired: `RunFailed` (`error_type: lease_exhausted`) in the same transaction as the job's `failed`.
 - A worker fails a job at once, without retrying, when its run is missing or has no `RunStarted`.

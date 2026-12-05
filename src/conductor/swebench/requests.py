@@ -9,20 +9,28 @@ from uuid import UUID
 from conductor.budget import worst_case
 from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError
-from conductor.models.quota import DailyQuotaExceeded
+from conductor.models.quota import (
+    GEMINI_31_FLASH_LITE,
+    GEMINI_FLASH_LITE,
+    DailyQuotaExceeded,
+)
 from conductor.pricing import estimate_cost_usd
 from conductor.session import close_resource
 from conductor.store import Store
 from conductor.swebench.estimate import RUN_CAP
 
-# Standard paid tier, USD per million tokens, including thinking in output.
-# https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite
-GEMINI_LIST_INPUT = Decimal("0.30")
-GEMINI_LIST_OUTPUT = Decimal("2.50")
+# Standard paid tier for text input and output (including thinking), per million.
+# https://ai.google.dev/gemini-api/docs/pricing
+GEMINI_LIST_PRICES = {
+    GEMINI_31_FLASH_LITE: (Decimal("0.25"), Decimal("1.50")),
+    GEMINI_FLASH_LITE: (Decimal("0.30"), Decimal("2.50")),
+}
 
 
 class ReservationExhausted(ProviderError):
-    error_type = "model_request_budget"
+    def __init__(self, reason: str) -> None:
+        self.error_type = reason
+        super().__init__("model request reservation limit reached", attempts=0)
 
 
 class RequestLedger:
@@ -47,8 +55,10 @@ class RequestLedger:
                 (self.run_id,),
             ).fetchone()
             assert totals is not None
-            if totals["calls"] >= max_calls or (paid and totals["usd"] + ceiling > RUN_CAP):
-                raise ReservationExhausted("model request reservation limit reached", attempts=0)
+            if totals["calls"] >= max_calls:
+                raise ReservationExhausted("model_call_budget")
+            if paid and totals["usd"] + ceiling > RUN_CAP:
+                raise ReservationExhausted("model_request_budget")
             row = conn.execute(
                 """
                 INSERT INTO model_requests (run_id, provider, model, ceiling_usd)

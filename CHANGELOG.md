@@ -9,11 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- SWE-bench Lite: 10 pinned instance ids, `conductor swebench estimate` (Haiku dollar ceiling, no model call), and `conductor swebench run --fixture` for FAIL_TO_PASS / PASS_TO_PASS on a local repo. Upstream amd64 images are not pulled in CI.
+- Suites `tau` and `triage`, off by default so the 20-task baseline gate is unchanged. Tau checks a JSON database. Triage checks a label, a file list, and a one-line repro.
+- `conductor eval compare --significance` reports a paired bootstrap 95% CI and fails only when that interval shows a real drop. The default compare is unchanged. `--rerun-failures` repeats a failed attempt.
+- Each eval attempt is also written to `results/<stamp>/<run_id>.json`.
+- `search` tool and `conductor retrieval eval`. recall@5 on the labeled set is 1.000 (4 queries, local hash embeddings, no API).
+- `eval_jobs` table and `FOR UPDATE SKIP LOCKED` claim. A later TypeScript orchestrator can insert the same JSON. No worker daemon in this change.
+
 - `conductor replay` re-folds a run and checks the final state without calling a model or a tool.
 - `--crash-after` accepts `model`, `model-responded`, `tool`, and `observation`. `scripts/chaos.sh` SIGKILLs a fake-provider run at one of those boundaries and resumes it. A completed log has one observation per tool call. The open tool can still have run twice. See ADR 0003.
 - Stdio MCP client (`--mcp`). A tiny `ping` server lives at `python -m conductor.mcp.demo_server`. See ADR 0008.
 - `--fallback` calls one backup provider when the primary raises `ProviderError`, and records `fallback_from` on `ModelResponded`. See ADR 0005.
 - OpenTelemetry spans, off by default. `docker compose --profile otel` starts Jaeger. See ADR 0009 and `docs/otel.md`.
+
+### Fixed
+
+- A cached Postgres connection that dies mid-use (Docker Desktop's port proxy, or `pg_terminate_backend`) is discarded. Reads are retried. An append is retried only when an idempotency key makes a duplicate a no-op. Other writes are not retried. `eval run` names the task and attempt instead of printing only `consuming input failed`.
+- The first connection of a process, including `store.migrate()`, retries a dropped handshake. Five attempts, backoff from 0.1s to just under 1s. The advisory lock and the viewer use the same policy. A handshake did not run a statement, so the retry cannot duplicate a write.
+- An OTLP collector that is not listening no longer retries on the run thread. One warning per process, then traces are dropped. The event log is unchanged.
 
 ## [0.1.0] - 2026-12-05
 

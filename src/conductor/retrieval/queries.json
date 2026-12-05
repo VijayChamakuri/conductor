@@ -1,0 +1,6 @@
+[
+  {"query": "where is the password checked", "relevant": ["auth.py"]},
+  {"query": "invoice total cents", "relevant": ["billing.py"]},
+  {"query": "create table accounts schema", "relevant": ["migrate.py"]},
+  {"query": "enqueue a background job", "relevant": ["worker.py"]}
+]

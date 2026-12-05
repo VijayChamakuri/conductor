@@ -10,6 +10,8 @@ The job fails when any of these is true:
 
 A task that newly passes does not fail the job. Wall time is not compared.
 
+`conductor eval compare --significance` is a different check for a suite that has variance. It fails when a paired bootstrap 95% interval shows a lower pass rate or a higher per-task model cost. CI does not pass that flag. The core baseline stays the strict check above. `eval run --suite` defaults to `core`, so `tau` and `triage` are not in this job.
+
 ## Update the baseline on purpose
 
 Do this when you mean to keep a new pass/fail result or a higher ceiling. A drive-by edit of `baseline.json` hides a regression.

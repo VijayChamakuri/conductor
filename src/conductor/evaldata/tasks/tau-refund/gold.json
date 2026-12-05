@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "state.json",
+      "content": "{\"order\": {\"id\": 9, \"refunded\": true}}\n"
+    }
+  },
+  {"answer": "Refunded order 9."}
+]

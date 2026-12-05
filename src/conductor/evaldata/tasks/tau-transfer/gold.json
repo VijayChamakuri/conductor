@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "state.json",
+      "content": "{\"accounts\": [{\"id\": \"a\", \"balance\": 35}, {\"id\": \"b\", \"balance\": 25}]}\n"
+    }
+  },
+  {"answer": "Moved 15 from a to b."}
+]

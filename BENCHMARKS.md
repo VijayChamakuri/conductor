@@ -70,3 +70,60 @@ uv run conductor eval report EVAL_JSON
 ```
 
 `EVAL_JSON` is the `json:` path the run prints. `results/` is gitignored. Paste a new run here only after you have executed it. A manual GitHub Action, `Anthropic eval`, runs the same command and does not start on pull requests or on pushes to `main`.
+
+The same run also writes one file per attempt, `results/<stamp>/<run_id>.json`, schema `conductor.eval.run/v1`. The summary JSON has `runs_dir` pointing at that directory. The CLI prints it as `runs:`. Those files are gitignored with the rest of `results/`.
+
+## SWE-bench Lite subset
+
+Not a measured score. No model was called.
+
+Pinned: dataset `princeton-nlp/SWE-bench_Lite`, revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`, 10 instance ids in `src/conductor/swebench/pinned.json`, seed 1. The full Lite test split is 300. Ten keeps the bootstrap defined and the ceiling small enough to approve.
+
+`conductor swebench estimate` on this tree, model `claude-haiku-5-5`, 8 steps, output cap 1024:
+
+| | |
+| --- | --- |
+| Input tokens ceiling | 76896 |
+| Output tokens ceiling | 81920 |
+| USD ceiling | 0.04864960 |
+
+That is an upper bound. Each of the 8 steps is assumed to resend the problem (characters divided by 4) and to emit the full output cap. It is not a bill.
+
+Pass rate: not measured. Fill it in only after a run you approved.
+
+Upstream SWE-bench images are linux/amd64. This machine's fixture path does not use them. On an arm64 Mac, `conductor swebench run` without `--fixture` refuses to pull an image unless `--allow-emulation` is set. CI grades the fixture only.
+
+```zsh
+uv run conductor swebench estimate
+uv run conductor swebench run --fixture
+```
+
+## Retrieval
+
+Measured on this tree with `conductor retrieval eval`. No embedding API. Embeddings are a local hash, dimension 32, stored in pgvector. The ranker is BM25 mixed with cosine similarity.
+
+| | |
+| --- | --- |
+| k | 5 |
+| Queries | 4 |
+| recall@5 | 1.000 |
+| Embedder | `local-hash-dim-32` |
+
+Copy of the JSON: [evals/retrieval-recall.json](evals/retrieval-recall.json).
+
+```zsh
+docker compose up -d
+uv run conductor retrieval eval
+```
+
+## Tau and triage
+
+Not measured with a model. `tau` and `triage` are extra suites. The default `eval run` still loads `core` (the 20 tasks above). Gold scripts for the new suites pass their checkers in pytest. That is a harness check, not a score.
+
+```zsh
+uv run conductor eval run --provider fake --sandbox docker --suite tau --k 1
+uv run conductor eval run --provider fake --sandbox docker --suite triage --k 1
+uv run conductor eval compare BASELINE_JSON CANDIDATE_JSON --significance
+```
+
+`--significance` fails only when the paired bootstrap 95% interval shows a pass-rate drop or a per-task cost rise. The default compare, used by CI, still fails if any previously passing task drops.

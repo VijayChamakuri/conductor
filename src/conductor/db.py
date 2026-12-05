@@ -8,15 +8,36 @@ shelling out to `psql` (the CI runner does not have it).
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
 
+# A dropped handshake did not run a statement. Retrying it cannot duplicate a write.
+# 0.1s, 0.2s, 0.4s, 0.8s between five attempts. The last gap is just under a second,
+# and the whole wait stays a few seconds.
+CONNECT_ATTEMPTS = 5
+
 
 def connect(database_url: str, *, autocommit: bool = False) -> psycopg.Connection[dict[str, Any]]:
-    return psycopg.connect(database_url, row_factory=dict_row, autocommit=autocommit)
+    """Open one connection. The handshake is retried. Statements are not.
+
+    Migrations, the session advisory lock, and the reused query connection all
+    enter through here. A bare `psycopg.connect` does not.
+    """
+
+    last: psycopg.OperationalError | None = None
+    for attempt in range(CONNECT_ATTEMPTS):
+        try:
+            return psycopg.connect(database_url, row_factory=dict_row, autocommit=autocommit)
+        except psycopg.OperationalError as exc:
+            last = exc
+            if attempt + 1 == CONNECT_ATTEMPTS:
+                raise
+            time.sleep(min(0.1 * (2**attempt), 1.0))
+    raise psycopg.OperationalError("could not connect") from last
 
 
 def split_sql(script: str) -> list[str]:

@@ -1,0 +1,11 @@
+{
+  "harness_version": "4.1.0",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "instance_ids": [
+    "django__django-14017"
+  ],
+  "predictions_sha256": "f42aed0412a0dcffed2d0c8ead48269cfb4abf7cca808c760bb8dbdb26ff6331",
+  "model": "gemini-3.5-flash-lite"
+}

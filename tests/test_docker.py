@@ -9,17 +9,25 @@ import sys
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
+import httpx
 import pytest
 
+from conductor.config import Settings
 from conductor.eval.runner import run_eval
 from conductor.eval.tasks import load_tasks
+from conductor.events import EventType
 from conductor.loop import start_run
 from conductor.models.fake import FakeProvider, ScriptStep
+from conductor.models.gemini import GeminiProvider
+from conductor.models.quota import GEMINI_FLASH_LITE
 from conductor.sandbox.docker_exec import DockerExecutor
 from conductor.sandbox.fixture import FIXTURE_URL, DockerFixture
 from conductor.sandbox.policy import SandboxPolicy
+from conductor.session import close_resource, open_executor
 from conductor.store import Store
+from conductor.swebench.generate import _git, _patch
 from conductor.tools.base import ToolContext
 from tests.test_eval import _script
 
@@ -48,6 +56,105 @@ def test_file_write_lands_on_the_host(tmp_path: Path) -> None:
     )
     assert not result.is_error, result.output
     assert (workspace / "hello.txt").read_text(encoding="utf-8") == "hi\n"
+
+
+def test_gemini_search_and_patch_from_docker_reaches_swebench_diff(
+    store: Store,
+    settings: Settings,
+    tmp_path: Path,
+) -> None:
+    run_id = uuid4()
+    workspace = settings.workspace_root / str(run_id)
+    workspace.mkdir(parents=True)
+    source = workspace / "app.py"
+    source.write_text("def calculate():\n    return 1\n", encoding="utf-8")
+    (workspace / "attachment.txt").write_bytes(b"binary\x00fixture")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("calculate", encoding="utf-8")
+    (workspace / "linked.txt").symlink_to(outside)
+
+    repo = tmp_path / "trusted.git"
+    _git("init", "--bare", str(repo))
+    git = (f"--git-dir={repo}", f"--work-tree={workspace}", "-c", "core.bare=false")
+    _git(*git, "add", "--all", cwd=workspace)
+    _git(
+        *git,
+        "-c",
+        "user.email=fixture@example.org",
+        "-c",
+        "user.name=Fixture",
+        "commit",
+        "-m",
+        "Base",
+        cwd=workspace,
+    )
+    base = _git(*git, "rev-parse", "HEAD").strip()
+
+    search = {
+        "functionCall": {"name": "search", "args": {"query": "calculate"}},
+        "thoughtSignature": "search-signature",
+    }
+    patch = {
+        "functionCall": {
+            "name": "file",
+            "args": {
+                "operation": "patch",
+                "path": "app.py",
+                "old_string": "return 1",
+                "new_string": "return 2",
+            },
+        },
+        "thoughtSignature": "patch-signature",
+    }
+    replies = [search, patch, {"text": "Updated calculate."}]
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        requests.append(json.loads(request.content)["contents"])
+        content = {"parts": [replies[len(requests) - 1]]}
+        return httpx.Response(
+            200, json={"candidates": [{"content": content, "finishReason": "STOP"}]}
+        )
+
+    settings = replace(
+        settings,
+        provider="gemini",
+        model=GEMINI_FLASH_LITE,
+        sandbox="docker",
+        price_in=Decimal(0),
+        price_out=Decimal(0),
+    )
+    executor = open_executor(settings, store)
+    try:
+        with httpx.Client(
+            base_url="http://gemini.test", transport=httpx.MockTransport(respond)
+        ) as client:
+            state = start_run(
+                store=store,
+                provider=GeminiProvider(api_key="fixture", client=client),
+                executor=executor,
+                task="Change calculate to return 2.",
+                settings=settings,
+                run_id=run_id,
+            )
+    finally:
+        close_resource(executor)
+
+    assert state.status == "completed"
+    events = store.load_events(run_id)
+    observations = [event.payload for event in events if event.type is EventType.OBSERVATION]
+    assert [(p["name"], p["output"], p["is_error"]) for p in observations] == [
+        ("search", "app.py", False),
+        ("file", "patched app.py", False),
+    ]
+    assert requests[1][-2]["parts"] == [search]
+    assert requests[1][-1]["parts"] == [
+        {"functionResponse": {"name": "search", "response": {"output": "app.py"}}}
+    ]
+    assert requests[2][-2]["parts"] == [patch]
+    assert requests[2][-1]["parts"][0]["functionResponse"]["name"] == "file"
+    assert source.read_text(encoding="utf-8") == "def calculate():\n    return 2\n"
+    assert "-    return 1\n+    return 2" in _patch(workspace, repo, base)
 
 
 def test_egress_is_denied_by_default(tmp_path: Path) -> None:

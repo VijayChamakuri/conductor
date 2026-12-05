@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
 from conductor.models.base import ProviderError
+from conductor.models.timing import exclude_model_wait
 
 if TYPE_CHECKING:
     from conductor.store import Store
@@ -93,8 +94,9 @@ class QuotaLimiter:
     def acquire(self, tokens: int) -> None:
         if tokens < 0 or tokens > self.quota.tpm:
             raise ProviderError("request cannot fit in the model TPM bucket", attempts=0)
-        while wait := self._take(tokens):
-            self.sleep(max(wait, 0.001))
+        with exclude_model_wait():
+            while wait := self._take(tokens):
+                self.sleep(max(wait, 0.001))
 
     def _take(self, tokens: int) -> float:
         with self.store._connection() as conn:

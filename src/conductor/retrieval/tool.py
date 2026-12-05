@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from conductor.messages import ToolSpec
@@ -53,6 +55,11 @@ class SearchExecutor:
     def __init__(self, inner: ToolExecutor, store: Store) -> None:
         self._inner = inner
         self._search = SearchTool(store)
+
+    def prepare(self, workspace: Path, environ: Mapping[str, str]) -> None:
+        prepare = getattr(self._inner, "prepare", None)
+        if callable(prepare):
+            prepare(workspace, environ)
 
     def specs(self) -> tuple[ToolSpec, ...]:
         return (*self._inner.specs(), spec_of(self._search))

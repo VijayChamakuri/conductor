@@ -21,6 +21,7 @@ from dataclasses import dataclass, field, replace
 
 from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError, RetryableProviderError
+from conductor.otel import model_labels, span
 
 
 @dataclass
@@ -54,7 +55,9 @@ class RetryingProvider:
         spent = 0
         for attempt in range(1, self.policy.max_attempts + 1):
             try:
-                response = self.inner.complete(request)
+                labels = model_labels(request.provider, request.model)
+                with span("conductor.model.attempt", retry_attempt=attempt, **labels):
+                    response = self.inner.complete(request)
             except RetryableProviderError as exc:
                 spent += exc.attempts
                 if attempt == self.policy.max_attempts:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from conductor.mcp.stdio import McpStdioClient
@@ -24,6 +26,11 @@ class McpToolExecutor:
             raise ValueError(f"MCP tool name collides with a built-in tool: {names}")
         self._mcp = {spec.name: spec for spec in client.specs()}
 
+    def prepare(self, workspace: Path, environ: Mapping[str, str]) -> None:
+        prepare = getattr(self._inner, "prepare", None)
+        if callable(prepare):
+            prepare(workspace, environ)
+
     def specs(self) -> tuple[ToolSpec, ...]:
         return self._inner.specs() + tuple(self._mcp.values())
 
@@ -34,4 +41,9 @@ class McpToolExecutor:
         return self._inner.execute(name, arguments, ctx)
 
     def close(self) -> None:
-        self._client.close()
+        try:
+            self._client.close()
+        finally:
+            close = getattr(self._inner, "close", None)
+            if callable(close):
+                close()

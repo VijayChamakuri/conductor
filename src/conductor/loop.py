@@ -24,6 +24,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 from conductor.budget import budget_block_reason, projected_block_reason, worst_case
@@ -34,7 +35,7 @@ from conductor.fold import PendingTool, RunState, fold
 from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError
 from conductor.models.router import CachingProvider, request_cache_key
-from conductor.otel import span
+from conductor.otel import add_metric, model_labels, observe_metric, span, step_span, tool_label
 from conductor.pricing import PriceUnknown, estimate_cost_usd, override_price
 from conductor.prompts import SYSTEM_PROMPT
 from conductor.store import IdempotencyConflict, NewEvent, RunClosed, RunNotFound, Store
@@ -190,13 +191,39 @@ def continue_run(
             enabled=True,
         )
     )
-    with span("conductor.run", **{"conductor.run_id": str(run_id)}):
+    with span("conductor.run", run_id=str(run_id)) as current:
         try:
-            return _drive(run_id, store, cached, executor, clock, env, hooks)
+            state = _drive(run_id, store, cached, executor, clock, env, hooks)
         except RunClosed:
-            # Someone else closed the run (the API's cancel) while this
-            # process was inside a step. The log is the answer.
-            return fold(store.load_events(run_id))
+            # The API may close the run while a tool is in progress.
+            state = fold(store.load_events(run_id))
+        if current is not None:
+            current.set_attributes(
+                {
+                    **model_labels(state.provider or "", state.model or ""),
+                    "status": state.status,
+                    "input_tokens": state.usage.input_tokens,
+                    "output_tokens": state.usage.output_tokens,
+                    "cost_usd": float(state.usage.estimated_cost_usd),
+                }
+            )
+            if state.status in {"failed", "budget_exceeded"}:
+                from opentelemetry.trace import StatusCode
+
+                current.set_status(StatusCode.ERROR)
+        return state
+
+
+def _finish(store: Store, run_id: UUID, event: NewEvent) -> RunState:
+    store.append(run_id, event)
+    events = store.load_events(run_id)
+    state = fold(events)
+    first, last = events[0].created_at, events[-1].created_at
+    labels = {"status": state.status}
+    add_metric("runs", 1, labels)
+    if first is not None and last is not None:
+        observe_metric("run_duration", (last - first).total_seconds(), labels)
+    return state
 
 
 def _drive(
@@ -211,110 +238,140 @@ def _drive(
     with store.run_lock(run_id):
         prepare = getattr(executor, "prepare", None)
         if callable(prepare):
-            # Sandboxes start their warm pool and egress gateway here, so they
-            # are ready by the time the first model call asks for a tool.
             opening = fold(store.load_events(run_id))
             if opening.workspace:
                 prepare(Path(opening.workspace), env)
         while True:
             state = fold(store.load_events(run_id))
-            if state.status != "running":
+            if state.status != "running" or (hooks and hooks.should_stop and hooks.should_stop()):
                 return state
-            if hooks and hooks.should_stop and hooks.should_stop():
-                return state
-            # The run's own RunStarted decides whether this resume uses the
-            # cache. Wrapping above used True as a placeholder; honor the log.
-            if isinstance(cached, CachingProvider):
-                cached.enabled = state.cache_enabled
-            if state.pending_tools:
-                reason = budget_block_reason(state, about_to="tool")
-                if reason is not None:
-                    _append_budget(store, run_id, state, reason)
-                    return fold(store.load_events(run_id))
-                _apply_tool(
+            if _ready_to_complete(state):
+                return _finish(
                     store,
                     run_id,
-                    state,
-                    state.pending_tools[0],
-                    executor,
-                    clock,
-                    env,
-                    hooks,
+                    NewEvent(
+                        type=EventType.RUN_COMPLETED, payload={"answer": state.messages[-1].content}
+                    ),
                 )
-                continue
-            if _ready_to_complete(state):
-                answer = state.messages[-1].content
-                store.append(
-                    run_id,
-                    NewEvent(type=EventType.RUN_COMPLETED, payload={"answer": answer}),
-                )
-                return fold(store.load_events(run_id))
-            reason = budget_block_reason(state, about_to="model")
-            if reason is not None:
-                _append_budget(store, run_id, state, reason)
-                return fold(store.load_events(run_id))
-            request = _request_from_state(state, executor)
-            # Refuse a call that could cross a cap, before it is made. A cache
-            # hit costs nothing and is never refused.
-            if not (isinstance(cached, CachingProvider) and cached.would_hit(request)):
-                try:
-                    projected_tokens, projected_cost = worst_case(
-                        request, _candidates(cached, state), override_price(state.price)
-                    )
-                except PriceUnknown as exc:
-                    _append_failed(store, run_id, str(exc), "price_unknown")
-                    return fold(store.load_events(run_id))
-                reason = projected_block_reason(
-                    state, tokens=projected_tokens, cost_usd=projected_cost
-                )
-                if reason is not None:
-                    _append_budget(
-                        store,
-                        run_id,
-                        state,
-                        reason,
-                        projection={
-                            "tokens": projected_tokens,
-                            "cost_usd": str(projected_cost),
-                        },
-                    )
-                    return fold(store.load_events(run_id))
-            started = clock.monotonic()
-            try:
-                with span("conductor.model") as current:
-                    response = cached.complete(request)
-                    if current is not None:
-                        answered = response.provider or state.provider or ""
-                        cost = estimate_cost_usd(
-                            answered,
-                            response.model or state.model or "",
-                            response.input_tokens,
-                            response.output_tokens,
-                            override=override_price(state.price),
-                        )
-                        current.set_attribute("conductor.provider", answered)
-                        current.set_attribute("conductor.model", response.model)
-                        current.set_attribute("conductor.input_tokens", response.input_tokens)
-                        current.set_attribute("conductor.output_tokens", response.output_tokens)
-                        current.set_attribute("conductor.cost_usd", str(cost))
-                        if response.fallback_from:
-                            current.set_attribute("conductor.fallback_from", response.fallback_from)
-            except ProviderError as exc:
-                _append_failed(store, run_id, str(exc), exc.error_type, attempts=exc.attempts)
-                return fold(store.load_events(run_id))
-            duration_ms = _elapsed_ms(clock, started)
-            # The provider has returned and the cache row is committed. The
-            # model events are not. A kill here is a cache hit on resume.
-            maybe_chaos("model", run_id)
-            if hooks and hooks.after_model_call:
-                hooks.after_model_call(response)
-            step = state.usage.model_calls + 1
-            events = store.append_many(
-                run_id, _model_events(state, request, response, step, duration_ms)
+            step = (
+                state.pending_tools[0].step if state.pending_tools else state.usage.model_calls + 1
             )
-            maybe_chaos("model-responded", run_id)
-            if hooks and hooks.after_events:
-                hooks.after_events(events)
+            with step_span(str(run_id), step) as current:
+                if not state.pending_tools:
+                    terminal = _ask_model(run_id, store, state, cached, executor, clock, hooks)
+                    if terminal is not None:
+                        _mark_error(current)
+                        return terminal
+                    state = fold(store.load_events(run_id))
+                while state.pending_tools:
+                    if state.status != "running" or (
+                        hooks and hooks.should_stop and hooks.should_stop()
+                    ):
+                        return state
+                    reason = budget_block_reason(state, about_to="tool")
+                    if reason is not None:
+                        _mark_error(current)
+                        return _append_budget(store, run_id, state, reason)
+                    if _apply_tool(
+                        store, run_id, state, state.pending_tools[0], executor, clock, env, hooks
+                    ):
+                        _mark_error(current)
+                    state = fold(store.load_events(run_id))
+
+
+def _mark_error(current: Any) -> None:
+    if current is not None:
+        from opentelemetry.trace import StatusCode
+
+        current.set_status(StatusCode.ERROR)
+
+
+def _ask_model(
+    run_id: UUID,
+    store: Store,
+    state: RunState,
+    cached: ModelProvider,
+    executor: ToolExecutor,
+    clock: Clock,
+    hooks: LoopHooks | None,
+) -> RunState | None:
+    # The run's own RunStarted decides whether this resume uses the cache.
+    if isinstance(cached, CachingProvider):
+        cached.enabled = state.cache_enabled
+    reason = budget_block_reason(state, about_to="model")
+    if reason is not None:
+        return _append_budget(store, run_id, state, reason)
+    request = _request_from_state(state, executor)
+    if not (isinstance(cached, CachingProvider) and cached.would_hit(request)):
+        try:
+            projected_tokens, projected_cost = worst_case(
+                request, _candidates(cached, state), override_price(state.price)
+            )
+        except PriceUnknown as exc:
+            return _append_failed(store, run_id, str(exc), "price_unknown")
+        reason = projected_block_reason(state, tokens=projected_tokens, cost_usd=projected_cost)
+        if reason is not None:
+            return _append_budget(
+                store,
+                run_id,
+                state,
+                reason,
+                projection={"tokens": projected_tokens, "cost_usd": str(projected_cost)},
+            )
+
+    started = clock.monotonic()
+    step = state.usage.model_calls + 1
+    labels = model_labels(request.provider, request.model)
+    try:
+        with span("conductor.model", run_id=str(run_id), step=step, **labels) as current:
+            try:
+                response = cached.complete(request)
+            except ProviderError as exc:
+                if current is not None:
+                    current.set_attribute("retry_attempt", exc.attempts)
+                    add_metric("model_calls", 1, labels)
+                    add_metric("model_retries", max(0, exc.attempts - 1), labels)
+                raise
+            events = _model_events(state, request, response, step, _elapsed_ms(clock, started))
+            if current is not None:
+                _record_model(current, events[-1].payload)
+    except ProviderError as exc:
+        return _append_failed(store, run_id, str(exc), exc.error_type, attempts=exc.attempts)
+    # The cache row is committed. A kill before the model events is a cache hit on resume.
+    maybe_chaos("model", run_id)
+    if hooks and hooks.after_model_call:
+        hooks.after_model_call(response)
+    stored = store.append_many(run_id, events)
+    maybe_chaos("model-responded", run_id)
+    if hooks and hooks.after_events:
+        hooks.after_events(stored)
+    return None
+
+
+def _record_model(current: Any, payload: dict[str, Any]) -> None:
+    labels = model_labels(payload["provider"], payload["model"])
+    usage = payload["usage"]
+    cached = payload["cached"]
+    attempts = 0 if cached else payload["attempts"]
+    current.set_attributes(
+        {
+            **labels,
+            "input_tokens": usage["model_input_tokens"],
+            "output_tokens": usage["model_output_tokens"],
+            "cost_usd": float(usage["estimated_cost_usd"]),
+            "cache_hit": cached,
+            "retry_attempt": attempts,
+        }
+    )
+    if payload["fallback_from"]:
+        current.set_attribute(
+            "fallback_from", model_labels(payload["fallback_from"], "")["provider"]
+        )
+    add_metric("model_calls", 1, labels)
+    add_metric("tokens", usage["input_tokens"] + usage["output_tokens"], labels)
+    add_metric("cost_usd", float(usage["estimated_cost_usd"]), labels)
+    add_metric("cache_hits", int(cached), labels)
+    add_metric("model_retries", max(0, attempts - 1), labels)
 
 
 def _ready_to_complete(state: RunState) -> bool:
@@ -357,11 +414,11 @@ def _append_failed(
     error_type: str,
     *,
     attempts: int | None = None,
-) -> None:
+) -> RunState:
     payload: dict[str, object] = {"error": error, "error_type": error_type}
     if attempts is not None:
         payload["attempts"] = attempts
-    store.append(run_id, NewEvent(type=EventType.RUN_FAILED, payload=payload))
+    return _finish(store, run_id, NewEvent(type=EventType.RUN_FAILED, payload=payload))
 
 
 def _model_events(
@@ -443,10 +500,10 @@ def _apply_tool(
     clock: Clock,
     environ: Mapping[str, str],
     hooks: LoopHooks | None,
-) -> None:
+) -> bool:
     existing = store.find_observation(run_id, pending.idempotency_key)
     if existing is not None:
-        return
+        return bool(existing.payload["is_error"])
     # Recompute so a bug that drifts the folded key fails loudly instead of
     # writing an observation the next fold will not attach to this call.
     expected = tool_idempotency_key(
@@ -460,12 +517,16 @@ def _apply_tool(
         raise RuntimeError("idempotency key on the folded tool does not match the formula")
     workspace = Path(state.workspace or ".")
     started = clock.monotonic()
-    with span("conductor.tool", **{"conductor.tool.name": pending.call.name}):
+    with span(
+        "conductor.tool", run_id=str(run_id), step=pending.step, tool=tool_label(pending.call.name)
+    ) as current:
         result = executor.execute(
             pending.call.name,
             dict(pending.call.arguments),
             ToolContext(workspace=workspace, environ=environ),
         )
+        if result.is_error:
+            _mark_error(current)
     duration_ms = _elapsed_ms(clock, started)
     # The tool has run. ToolCalled and Observation are not committed yet.
     # A kill here retries this one tool. That is at-least-once.
@@ -513,10 +574,11 @@ def _apply_tool(
         # Another worker committed this observation between our check and
         # our insert. The row is the result. Do not raise, and do not run
         # the tool again on the next iteration: the fold will see it.
-        return
+        return result.is_error
     maybe_chaos("observation", run_id)
     if hooks and hooks.after_events:
         hooks.after_events(events)
+    return result.is_error
 
 
 def _append_budget(
@@ -526,7 +588,7 @@ def _append_budget(
     reason: str,
     *,
     projection: dict[str, object] | None = None,
-) -> None:
+) -> RunState:
     usage = state.usage
     payload: dict[str, object] = {
         "reason": reason,
@@ -541,7 +603,7 @@ def _append_budget(
     if projection is not None:
         # The worst case of the call that was refused, not spending that happened.
         payload["projected"] = projection
-    store.append(run_id, NewEvent(type=EventType.BUDGET_EXCEEDED, payload=payload))
+    return _finish(store, run_id, NewEvent(type=EventType.BUDGET_EXCEEDED, payload=payload))
 
 
 def _elapsed_ms(clock: Clock, started: float) -> int:

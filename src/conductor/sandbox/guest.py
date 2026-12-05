@@ -22,6 +22,8 @@ MAX_OUTPUT = 16_000
 
 
 def main() -> None:
+    if "--ready" in sys.argv:
+        print("conductor-ready", flush=True)
     try:
         request = json.load(sys.stdin)
     except json.JSONDecodeError as exc:

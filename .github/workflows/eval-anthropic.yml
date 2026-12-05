@@ -1,0 +1,77 @@
+# Manual Anthropic eval. This file has one trigger, workflow_dispatch, so a
+# pull request or a merge to main cannot start it. The first step exits
+# before any model call when the ANTHROPIC_API_KEY repository secret is
+# unset. The run uses the existing eval dollar cap of 2 USD.
+
+name: Anthropic eval
+
+on:
+  workflow_dispatch:
+
+jobs:
+  anthropic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: conductor
+          POSTGRES_PASSWORD: conductor
+          POSTGRES_DB: conductor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U conductor -d conductor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
+      CONDUCTOR_EVAL_MAX_DOLLARS: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: uv sync --all-groups --frozen
+      - name: Build sandbox image
+        run: docker build -t conductor-sandbox:local docker
+      - name: Require the repository secret before any model call
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANTHROPIC_API_KEY}" ]; then
+            echo "ANTHROPIC_API_KEY is not set on this repository. No model was called." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "ANTHROPIC_API_KEY is set. The eval cap is 2 USD." >> "$GITHUB_STEP_SUMMARY"
+      - name: Run the Anthropic eval under the dollar cap
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          uv run conductor eval run \
+            --provider anthropic \
+            --model claude-haiku-5-5 \
+            --sandbox docker \
+            --k 1 \
+            --concurrency 1 \
+            --no-cache \
+            --max-eval-dollars 2 \
+            --results-dir results
+          current=$(find results -name 'eval-*.json' | head -n 1)
+          if [ -z "$current" ]; then
+            echo "eval run did not write a JSON file" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          uv run conductor eval report "$current" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload the eval result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anthropic-eval
+          path: results/eval-*
+          if-no-files-found: ignore

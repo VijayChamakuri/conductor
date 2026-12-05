@@ -3,6 +3,7 @@ from uuid import UUID
 
 from typer.testing import CliRunner
 
+from conductor import __version__
 from conductor.cli import app
 from conductor.loop import prepare_run
 from conductor.store import Store
@@ -48,6 +49,81 @@ def test_db_init_is_quiet_when_current() -> None:
     result = runner.invoke(app, ["db", "init"])
     assert result.exit_code == 0, result.output
     assert "up to date" in result.stdout or "applied" in result.stdout
+
+
+def test_version_matches_pyproject() -> None:
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["version"] == __version__ == "0.1.0"
+    result = runner.invoke(app, ["version"])
+    assert result.exit_code == 0
+    assert result.stdout.strip() == "0.1.0"
+
+
+def test_crash_after_observation_resumes_without_a_second_write(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
+    """The demo's crash is a committed observation, not a race with kill."""
+
+    del store
+    crashed = runner.invoke(
+        app,
+        [
+            "run",
+            "Create hello.txt",
+            "--provider",
+            "fake",
+            "--crash-after",
+            "observation",
+        ],
+    )
+    assert crashed.exit_code == 3, crashed.output
+    assert "crashed on purpose" in crashed.stdout
+    assert "status: running" in crashed.stdout
+    assert "Observation" in crashed.stdout
+    assert "RunCompleted" not in crashed.stdout
+    run_id = _run_id(crashed.stdout)
+    written = settings.workspace_root / run_id / "hello.txt"
+    assert written.read_bytes() == b"hello from conductor\n"
+
+    resumed = runner.invoke(app, ["resume", run_id])
+    assert resumed.exit_code == 0, resumed.output
+    assert "status: completed" in resumed.stdout
+    assert resumed.stdout.count("file write") == 1
+    assert written.read_bytes() == b"hello from conductor\n"
+
+    unknown = runner.invoke(app, ["run", "Create hello.txt", "--crash-after", "nope"])
+    assert unknown.exit_code == 1
+    assert "observation" in f"{unknown.stdout}{unknown.stderr}"
+
+
+def test_fake_eval_uses_the_task_script_not_the_hello_demo(store: Store, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """make-json does not ask for hello.txt. The demo script would fail it."""
+
+    del store
+    result = runner.invoke(
+        app,
+        [
+            "eval",
+            "run",
+            "--provider",
+            "fake",
+            "--model",
+            "fake-model",
+            "--sandbox",
+            "local",
+            "--tasks",
+            "make-json",
+            "--k",
+            "1",
+            "--concurrency",
+            "1",
+            "--results-dir",
+            str(tmp_path),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "solved 1/1" in result.stdout
 
 
 def test_help_lists_the_commands() -> None:

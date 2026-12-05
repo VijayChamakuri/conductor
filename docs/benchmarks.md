@@ -7,7 +7,7 @@ resamples instances with all their seed results together.
 
 | Model | Per-seed pass@1 | Mean pass@1 (95% CI) | Cost | Cost / solved | List-price equivalent | Mean / p95 calls | Wall time |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| gemini-3.5-flash-lite | pending | pending | pending | pending | pending | pending | pending |
+| gemini-3.1-flash-lite | pending | pending | pending | pending | pending | pending | pending |
 | claude-haiku-5-5 | pending | pending | pending | pending | pending | pending | pending |
 
 Haiku cost uses provider-reported tokens and list rates. Gemini cost assumes a

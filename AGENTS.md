@@ -203,7 +203,7 @@ In order. One PR each. Each needs Vijay's merge.
 1. **Evals**: done (PR #7).
 2. **Architecture switch**: done (PR #9). Superseding ADR; TypeScript API + orchestrator; Postgres `SKIP LOCKED` queue with Python workers; CLI through the API; property and contract tests; replay-determinism suite in CI.
 3. **Router**: done (PR #10). OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
-4. **Sandbox**: done (this PR, `m4-sandbox`). gVisor or Firecracker, limits, allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
+4. **Sandbox**: done (this PR, `m4-sandbox`). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: OTel to Grafana + Tempo + Prometheus, a Grafana screenshot, viewer run diffs.
 6. **COSTS MONEY**: real SWE-bench Lite pass@1 with 95% CI over 3+ seeds.
 7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.

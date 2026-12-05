@@ -10,6 +10,13 @@ allowlisted hostnames (egress_proxy.py). Each decision is logged by the proxy
 and returned by `decisions_since`, so the executor can put it on the tool's
 Observation.
 
+Sandboxes are given the proxy's IP address on the internal network, not
+its DNS alias. Docker's embedded resolver (127.0.0.11) depends on NAT rules
+inside the container's network namespace, and gVisor's own network stack
+does not apply them, so a name lookup fails under runsc. An address needs no
+lookup and opens no new route: the proxy is still the only peer on that
+network with a way out.
+
 The proxy is infrastructure, not a tool sandbox, and always runs under the
 default runtime. It runs read-only, without capabilities beyond the uid
 drop, and as a non-root user.
@@ -109,6 +116,7 @@ class EgressGateway:
             # Started on the default bridge (its route out), then joined to
             # the internal network under the alias sandboxes dial.
             _run(["docker", "network", "connect", "--alias", PROXY_ALIAS, self.network, self.proxy])
+            self.proxy_url = f"http://{self._internal_ip()}:3128"
             self._wait_ready()
         except Exception:
             self.stop()
@@ -130,6 +138,17 @@ class EgressGateway:
             _run_legacy(legacy_bridge_forward_command(self._bridge, delete=True))
         subprocess.run(["docker", "network", "rm", self.network], capture_output=True, check=False)
         self._started = False
+
+    def _internal_ip(self) -> str:
+        template = (
+            "{{with index .NetworkSettings.Networks "
+            + json.dumps(self.network)
+            + "}}{{.IPAddress}}{{end}}"
+        )
+        address = _run(["docker", "inspect", "-f", template, self.proxy]).strip()
+        if not address:
+            raise EgressError(f"egress proxy {self.proxy} has no address on {self.network}")
+        return address
 
     def _wait_ready(self) -> None:
         deadline = time.monotonic() + _READY_SECONDS

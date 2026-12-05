@@ -13,34 +13,34 @@ runner = CliRunner()
 
 def test_run_show_and_resume(store: Store, settings, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     del tmp_path
-    result = runner.invoke(app, ["run", "Create hello.txt"])
+    result = runner.invoke(app, ["run", "Create hello.txt", "--direct"])
     assert result.exit_code == 0, result.output
     assert "status: completed" in result.stdout
     run_id = _run_id(result.stdout)
     workspace = settings.workspace_root / run_id
     assert (workspace / "hello.txt").read_text(encoding="utf-8") == "hello from conductor\n"
 
-    shown = runner.invoke(app, ["show", run_id])
+    shown = runner.invoke(app, ["show", run_id, "--direct"])
     assert shown.exit_code == 0
     assert "RunCompleted" in shown.stdout
     assert "hello.txt" in shown.stdout
 
     before = len(store.load_events(UUID(run_id)))
-    resumed = runner.invoke(app, ["resume", run_id])
+    resumed = runner.invoke(app, ["resume", run_id, "--direct"])
     assert resumed.exit_code == 0
     assert len(store.load_events(UUID(run_id))) == before
 
 
 def test_resume_finishes_a_prepared_run(store: Store, settings) -> None:  # type: ignore[no-untyped-def]
     run_id = prepare_run(store=store, task="Create hello.txt", settings=settings)
-    result = runner.invoke(app, ["resume", str(run_id)])
+    result = runner.invoke(app, ["resume", str(run_id), "--direct"])
     assert result.exit_code == 0, result.output
     assert "status: completed" in result.stdout
 
 
 def test_show_unknown_run_fails() -> None:
     missing = "00000000-0000-0000-0000-000000000000"
-    result = runner.invoke(app, ["show", missing])
+    result = runner.invoke(app, ["show", missing, "--direct"])
     assert result.exit_code == 1
     assert "no run" in f"{result.stderr or ''}{result.stdout}"
 
@@ -75,6 +75,7 @@ def test_crash_after_observation_resumes_without_a_second_write(store: Store, se
             "fake",
             "--crash-after",
             "observation",
+            "--direct",
         ],
     )
     assert crashed.exit_code == 3, crashed.output
@@ -86,13 +87,13 @@ def test_crash_after_observation_resumes_without_a_second_write(store: Store, se
     written = settings.workspace_root / run_id / "hello.txt"
     assert written.read_bytes() == b"hello from conductor\n"
 
-    resumed = runner.invoke(app, ["resume", run_id])
+    resumed = runner.invoke(app, ["resume", run_id, "--direct"])
     assert resumed.exit_code == 0, resumed.output
     assert "status: completed" in resumed.stdout
     assert resumed.stdout.count("file write") == 1
     assert written.read_bytes() == b"hello from conductor\n"
 
-    unknown = runner.invoke(app, ["run", "Create hello.txt", "--crash-after", "nope"])
+    unknown = runner.invoke(app, ["run", "Create hello.txt", "--crash-after", "nope", "--direct"])
     assert unknown.exit_code == 1
     assert "observation" in f"{unknown.stdout}{unknown.stderr}"
 

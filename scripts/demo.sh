@@ -51,7 +51,7 @@ fi
 uv run conductor db init
 
 section "1. Docker sandbox run"
-uv run conductor run "$TASK" "${MODEL[@]}" --sandbox docker | tee /tmp/conductor-demo-run.txt
+uv run conductor run "$TASK" "${MODEL[@]}" --sandbox docker --direct | tee /tmp/conductor-demo-run.txt
 run_id=$(awk '/^run_id: / { print $2; exit }' /tmp/conductor-demo-run.txt)
 if [ -z "$run_id" ]; then
   echo "the run did not print a run_id"
@@ -63,7 +63,7 @@ fi
 
 section "2. Crash after the observation, then resume"
 set +e
-uv run conductor run "$TASK" "${MODEL[@]}" --sandbox docker --crash-after observation | tee /tmp/conductor-demo-crash.txt
+uv run conductor run "$TASK" "${MODEL[@]}" --sandbox docker --direct --crash-after observation | tee /tmp/conductor-demo-crash.txt
 crash_code=${PIPESTATUS[0]}
 set -e
 crash_id=$(awk '/^run_id: / { print $2; exit }' /tmp/conductor-demo-crash.txt)
@@ -72,7 +72,7 @@ if [ "$PROVIDER" = "fake" ] && [ "$crash_code" -ne 3 ]; then
   exit 1
 fi
 if [ "$crash_code" -eq 3 ]; then
-  uv run conductor resume "$crash_id" | tee /tmp/conductor-demo-resume.txt
+  uv run conductor resume "$crash_id" --direct | tee /tmp/conductor-demo-resume.txt
   if [ "$PROVIDER" = "fake" ]; then
     writes=$(grep -c 'file write' /tmp/conductor-demo-resume.txt || true)
     if [ "$writes" -ne 1 ]; then
@@ -83,7 +83,7 @@ if [ "$crash_code" -eq 3 ]; then
   fi
   # Resume already printed the log. Show it once more so the single file
   # write is the thing on screen, not the resume command's own transcript.
-  uv run conductor show "$crash_id"
+  uv run conductor show "$crash_id" --direct
 elif [ "$crash_code" -eq 0 ]; then
   echo "The model finished without a committed tool observation, so there was nothing to resume."
 else
@@ -93,7 +93,7 @@ fi
 
 section "3. Step cap"
 set +e
-uv run conductor run "$TASK" "${MODEL[@]}" --sandbox docker --max-steps 1 | tee /tmp/conductor-demo-budget.txt
+uv run conductor run "$TASK" "${MODEL[@]}" --sandbox docker --direct --max-steps 1 | tee /tmp/conductor-demo-budget.txt
 budget_code=${PIPESTATUS[0]}
 set -e
 if [ "$PROVIDER" = "fake" ] && [ "$budget_code" -ne 2 ]; then

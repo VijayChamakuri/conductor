@@ -31,5 +31,13 @@ The per-run budget caps still apply. A separate eval cap (`CONDUCTOR_EVAL_MAX_DO
 ## Consequences
 
 - CI runs the harness with the fake provider on `write-hello`, and pytest runs every task against its gold script. Neither needs an API key.
-- A published score is a file under `results/` plus a human paste into `BENCHMARKS.md`. The repository does not ship a score.
+- A published score is a file under `results/` plus a human paste into `BENCHMARKS.md`. The repository does not invent a score.
 - Gold scripts are a test of the checkers. They are not a baseline model.
+
+## Amendment (2026-12-05)
+
+`BENCHMARKS.md` now records one Anthropic run that was executed on commit `5561a89` (k=1, Docker, `--no-cache`, 20/20). That page is the paste. It is not a promise that the next run will match, and k=3 has not been run.
+
+The fake-provider eval is also a regression gate. `conductor eval run --provider fake` replays `gold.json` per task through the same loop and sandbox a model uses. `evals/baseline.json` stores the per-task successes and a billed-dollar and model-token ceiling from one of those runs. `conductor eval compare` exits non-zero when a previously passing task gets fewer successes, the solved count drops, or a ceiling is exceeded. GitHub Actions runs that on every pull request and every push to `main`. Wall time is not part of the gate.
+
+Gold scripts are still not a model. The gate checks that the oracle still fits through the sandbox. The Anthropic workflow is `workflow_dispatch` only, still capped at `CONDUCTOR_EVAL_MAX_DOLLARS` (default `$2`), and it does not start when the repository secret is missing.

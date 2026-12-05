@@ -1,0 +1,22 @@
+{
+  "campaign_id": "b18aaace-ffdf-466d-b2ce-e29194c50b44",
+  "git_sha": "f08643ad9c434b183fa6df9411d8c095c5cd5c97",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "model": "gemini-3.5-flash-lite",
+  "config": {
+    "provider": "gemini",
+    "instances": 20,
+    "seeds": 3,
+    "cap": "0",
+    "quota": {
+      "rpm": 15,
+      "tpm": 250000,
+      "rpd": 500
+    },
+    "smoke": false,
+    "context": []
+  },
+  "started_at": "2026-12-05T11:18:39.449687+00:00"
+}

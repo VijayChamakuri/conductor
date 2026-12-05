@@ -1,0 +1,1137 @@
+{
+  "campaign_id": "b18aaace-ffdf-466d-b2ce-e29194c50b44",
+  "git_sha": "f08643ad9c434b183fa6df9411d8c095c5cd5c97",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "model": "gemini-3.5-flash-lite",
+  "config": {
+    "provider": "gemini",
+    "instances": 20,
+    "seeds": 3,
+    "cap": "0",
+    "quota": {
+      "rpm": 15,
+      "tpm": 250000,
+      "rpd": 500
+    },
+    "smoke": false,
+    "context": []
+  },
+  "started_at": "2026-12-05T11:18:39.449687+00:00",
+  "seed": 3,
+  "attempts": [
+    {
+      "instance_id": "scikit-learn__scikit-learn-13497",
+      "run_id": "4fead138-0049-536a-8966-1ce9e1ffea4e",
+      "seed": 3,
+      "started_at": "2026-12-05T11:46:09.634192+00:00",
+      "finished_at": "2026-12-05T11:46:51.432104+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 41.797912,
+      "model_patch": "",
+      "model_calls": 6,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:09.868859+00:00",
+          "input_tokens": 730,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:17.710348+00:00",
+          "input_tokens": 814,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:21.314343+00:00",
+          "input_tokens": 5140,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:29.350355+00:00",
+          "input_tokens": 5232,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:37.956477+00:00",
+          "input_tokens": 5322,
+          "output_tokens": 34,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:42.472952+00:00",
+          "input_tokens": 7811,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0078747"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23987",
+      "run_id": "d0e3e617-c79f-5ae2-85ed-beddeb371c22",
+      "seed": 3,
+      "started_at": "2026-12-05T11:46:56.458461+00:00",
+      "finished_at": "2026-12-05T11:48:04.698604+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 68.240143,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:46:56.849415+00:00",
+          "input_tokens": 1115,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:05.021984+00:00",
+          "input_tokens": 1215,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:12.461755+00:00",
+          "input_tokens": 1342,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:14.541848+00:00",
+          "input_tokens": 4118,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:26.041179+00:00",
+          "input_tokens": 4207,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:37.035928+00:00",
+          "input_tokens": 4295,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:46.307443+00:00",
+          "input_tokens": 4422,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:47:54.999399+00:00",
+          "input_tokens": 4500,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0079542"
+    },
+    {
+      "instance_id": "sympy__sympy-12481",
+      "run_id": "aaa9e63c-27a7-57a8-9221-f220dd849b13",
+      "seed": 3,
+      "started_at": "2026-12-05T11:48:09.029958+00:00",
+      "finished_at": "2026-12-05T11:48:53.635741+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 44.605783,
+      "model_patch": "",
+      "model_calls": 5,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:48:09.413930+00:00",
+          "input_tokens": 756,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:48:22.310641+00:00",
+          "input_tokens": 845,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:48:35.131492+00:00",
+          "input_tokens": 933,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:48:39.298508+00:00",
+          "input_tokens": 6327,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:48:42.932450+00:00",
+          "input_tokens": 11721,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0064346"
+    },
+    {
+      "instance_id": "sympy__sympy-15609",
+      "run_id": "a395cffa-a989-5f56-88d8-7ddb6e09e052",
+      "seed": 3,
+      "started_at": "2026-12-05T11:48:56.510805+00:00",
+      "finished_at": "2026-12-05T11:50:28.715839+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 92.205034,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:48:56.916166+00:00",
+          "input_tokens": 801,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:49:07.293871+00:00",
+          "input_tokens": 887,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:49:18.810130+00:00",
+          "input_tokens": 1001,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:49:29.308220+00:00",
+          "input_tokens": 1083,
+          "output_tokens": 19,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:49:40.465591+00:00",
+          "input_tokens": 1156,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:49:51.269427+00:00",
+          "input_tokens": 1241,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:50:01.716536+00:00",
+          "input_tokens": 1314,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:50:15.329495+00:00",
+          "input_tokens": 1390,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0030069"
+    },
+    {
+      "instance_id": "astropy__astropy-14182",
+      "run_id": "f57bf748-2b84-53cf-a458-793833919d13",
+      "seed": 3,
+      "started_at": "2026-12-05T11:50:32.612326+00:00",
+      "finished_at": "2026-12-05T11:51:47.364500+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 74.752174,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:50:33.096929+00:00",
+          "input_tokens": 1319,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:50:45.190634+00:00",
+          "input_tokens": 1393,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:50:54.098060+00:00",
+          "input_tokens": 1477,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:51:05.728515+00:00",
+          "input_tokens": 1569,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:51:12.105208+00:00",
+          "input_tokens": 3194,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:51:24.492986+00:00",
+          "input_tokens": 3278,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:51:32.475867+00:00",
+          "input_tokens": 3352,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:51:42.779700+00:00",
+          "input_tokens": 3438,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.006086"
+    },
+    {
+      "instance_id": "sympy__sympy-12419",
+      "run_id": "43e50337-3e24-5a10-a1db-03c342a50d0e",
+      "seed": 3,
+      "started_at": "2026-12-05T11:51:50.188679+00:00",
+      "finished_at": "2026-12-05T11:52:30.791233+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 40.602554,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:51:50.450375+00:00",
+          "input_tokens": 1059,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:03.119854+00:00",
+          "input_tokens": 1143,
+          "output_tokens": 139,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:05.749266+00:00",
+          "input_tokens": 1453,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:19.814232+00:00",
+          "input_tokens": 1978,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:21.247823+00:00",
+          "input_tokens": 2080,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:25.874547+00:00",
+          "input_tokens": 2120,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:27.010591+00:00",
+          "input_tokens": 2159,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:28.556013+00:00",
+          "input_tokens": 2218,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.005018"
+    },
+    {
+      "instance_id": "django__django-12284",
+      "run_id": "eb66ea41-3ad3-5004-babc-111fc90e6b71",
+      "seed": 3,
+      "started_at": "2026-12-05T11:52:35.287264+00:00",
+      "finished_at": "2026-12-05T11:52:37.948350+00:00",
+      "status": "failed",
+      "wall_seconds": 2.661086,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:35.697642+00:00",
+          "input_tokens": 921,
+          "output_tokens": 19,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0003238"
+    },
+    {
+      "instance_id": "django__django-11179",
+      "run_id": "ea693308-05db-5b89-b243-fbfcc8130e85",
+      "seed": 3,
+      "started_at": "2026-12-05T11:52:57.143578+00:00",
+      "finished_at": "2026-12-05T11:53:01.566033+00:00",
+      "status": "failed",
+      "wall_seconds": 4.422455,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:52:57.652014+00:00",
+          "input_tokens": 732,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0002596"
+    },
+    {
+      "instance_id": "django__django-14017",
+      "run_id": "855e1450-9d80-5c93-8c79-1ac4bedd965c",
+      "seed": 3,
+      "started_at": "2026-12-05T11:53:23.868707+00:00",
+      "finished_at": "2026-12-05T11:53:26.084840+00:00",
+      "status": "failed",
+      "wall_seconds": 2.216133,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:53:24.376783+00:00",
+          "input_tokens": 1098,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0003669"
+    },
+    {
+      "instance_id": "sympy__sympy-22840",
+      "run_id": "0a994065-2bc8-5ecb-9dfb-07a9d82dac20",
+      "seed": 3,
+      "started_at": "2026-12-05T11:53:48.412122+00:00",
+      "finished_at": "2026-12-05T11:55:26.577270+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 98.165148,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:53:48.858515+00:00",
+          "input_tokens": 2967,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:54:02.897231+00:00",
+          "input_tokens": 3044,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:54:16.606038+00:00",
+          "input_tokens": 3120,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:54:30.388043+00:00",
+          "input_tokens": 3197,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:54:32.421139+00:00",
+          "input_tokens": 3246,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:54:49.067667+00:00",
+          "input_tokens": 3324,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:54:58.888791+00:00",
+          "input_tokens": 3401,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:55:12.275495+00:00",
+          "input_tokens": 3485,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0080577"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14894",
+      "run_id": "6d689833-3945-51b5-88e6-37be7d5f1a88",
+      "seed": 3,
+      "started_at": "2026-12-05T11:55:29.972538+00:00",
+      "finished_at": "2026-12-05T11:56:09.211347+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 39.238809,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:55:30.311023+00:00",
+          "input_tokens": 1408,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:55:39.955241+00:00",
+          "input_tokens": 1485,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:55:43.722570+00:00",
+          "input_tokens": 5995,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "unreported",
+          "started_at": "2026-12-05T11:55:49.833003+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": null,
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:55:50.420911+00:00",
+          "input_tokens": 6044,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "unreported",
+          "started_at": "2026-12-05T11:55:56.282860+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": null,
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:55:56.612861+00:00",
+          "input_tokens": 6095,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:56:03.089481+00:00",
+          "input_tokens": 6771,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": null
+    },
+    {
+      "instance_id": "django__django-13158",
+      "run_id": "93b61ca9-fcf6-5a18-b3bb-11ca1d3320dd",
+      "seed": 3,
+      "started_at": "2026-12-05T11:56:15.079275+00:00",
+      "finished_at": "2026-12-05T11:56:18.938748+00:00",
+      "status": "failed",
+      "wall_seconds": 3.859473,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:56:15.700772+00:00",
+          "input_tokens": 973,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0003294"
+    },
+    {
+      "instance_id": "django__django-13315",
+      "run_id": "3e9c49a9-0f1b-5b67-9600-080de95571ee",
+      "seed": 3,
+      "started_at": "2026-12-05T11:56:43.990829+00:00",
+      "finished_at": "2026-12-05T11:56:51.677936+00:00",
+      "status": "failed",
+      "wall_seconds": 7.687107,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:56:44.376913+00:00",
+          "input_tokens": 722,
+          "output_tokens": 19,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0002641"
+    },
+    {
+      "instance_id": "django__django-16229",
+      "run_id": "e03bf542-188f-53a8-8bf2-9bc77849dd1b",
+      "seed": 3,
+      "started_at": "2026-12-05T11:57:13.792713+00:00",
+      "finished_at": "2026-12-05T11:57:17.512817+00:00",
+      "status": "failed",
+      "wall_seconds": 3.720104,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:57:14.262955+00:00",
+          "input_tokens": 1008,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0003474"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8721",
+      "run_id": "a069707a-778b-512d-a754-1bafa9469b1c",
+      "seed": 3,
+      "started_at": "2026-12-05T11:57:36.614148+00:00",
+      "finished_at": "2026-12-05T11:58:13.927846+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 37.313698,
+      "model_patch": "",
+      "model_calls": 7,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:57:37.093489+00:00",
+          "input_tokens": 847,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:57:45.037371+00:00",
+          "input_tokens": 939,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:57:48.396947+00:00",
+          "input_tokens": 4010,
+          "output_tokens": 19,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:57:54.709585+00:00",
+          "input_tokens": 4125,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:57:59.259776+00:00",
+          "input_tokens": 5120,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:04.985052+00:00",
+          "input_tokens": 5219,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:09.390553+00:00",
+          "input_tokens": 5272,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0080546"
+    },
+    {
+      "instance_id": "sympy__sympy-15011",
+      "run_id": "a0d97b22-88f0-521e-9db1-c3969ad2115b",
+      "seed": 3,
+      "started_at": "2026-12-05T11:58:17.435181+00:00",
+      "finished_at": "2026-12-05T11:59:15.440125+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 58.004944,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:18.106258+00:00",
+          "input_tokens": 911,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:32.584480+00:00",
+          "input_tokens": 998,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:43.568725+00:00",
+          "input_tokens": 1105,
+          "output_tokens": 88,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:47.858686+00:00",
+          "input_tokens": 1364,
+          "output_tokens": 48,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:50.533689+00:00",
+          "input_tokens": 1423,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:58:55.877225+00:00",
+          "input_tokens": 1478,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:59:08.618937+00:00",
+          "input_tokens": 1989,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:59:11.900388+00:00",
+          "input_tokens": 2029,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0040366"
+    },
+    {
+      "instance_id": "django__django-13660",
+      "run_id": "2a4c6bf8-1105-5122-97b9-bd51eaf4da87",
+      "seed": 3,
+      "started_at": "2026-12-05T11:59:21.454898+00:00",
+      "finished_at": "2026-12-05T11:59:25.245188+00:00",
+      "status": "failed",
+      "wall_seconds": 3.79029,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:59:22.039433+00:00",
+          "input_tokens": 1408,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0004674"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25311",
+      "run_id": "810fdcfb-ce98-5f5b-a95d-7e3941be1409",
+      "seed": 3,
+      "started_at": "2026-12-05T11:59:53.050532+00:00",
+      "finished_at": "2026-12-05T12:00:48.301630+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 55.251098,
+      "model_patch": "",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T11:59:53.404089+00:00",
+          "input_tokens": 994,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:03.890935+00:00",
+          "input_tokens": 1088,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:15.174075+00:00",
+          "input_tokens": 1212,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:20.776863+00:00",
+          "input_tokens": 1301,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:25.041692+00:00",
+          "input_tokens": 1387,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:31.327746+00:00",
+          "input_tokens": 1495,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:37.288809+00:00",
+          "input_tokens": 1601,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:41.817214+00:00",
+          "input_tokens": 1697,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0035575"
+    },
+    {
+      "instance_id": "django__django-16910",
+      "run_id": "97fa4172-3220-59bd-843b-f5d509e0ab2b",
+      "seed": 3,
+      "started_at": "2026-12-05T12:00:53.954267+00:00",
+      "finished_at": "2026-12-05T12:00:56.542669+00:00",
+      "status": "failed",
+      "wall_seconds": 2.588402,
+      "model_patch": "",
+      "model_calls": 1,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:00:54.724283+00:00",
+          "input_tokens": 1163,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0004014"
+    },
+    {
+      "instance_id": "sympy__sympy-13915",
+      "run_id": "0d0cdf2d-3158-597f-b399-71e1d77feaf3",
+      "seed": 3,
+      "started_at": "2026-12-05T12:01:19.490413+00:00",
+      "finished_at": "2026-12-05T12:02:39.673541+00:00",
+      "status": "budget_exceeded",
+      "wall_seconds": 80.183128,
+      "model_patch": "",
+      "model_calls": 9,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:01:19.706544+00:00",
+          "input_tokens": 936,
+          "output_tokens": 14,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:01:29.961262+00:00",
+          "input_tokens": 1018,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:01:38.156337+00:00",
+          "input_tokens": 1105,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:01:48.940191+00:00",
+          "input_tokens": 1182,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "unreported",
+          "started_at": "2026-12-05T12:02:00.654914+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": null,
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:02:01.242662+00:00",
+          "input_tokens": 1257,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:02:12.165088+00:00",
+          "input_tokens": 1345,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:02:23.672201+00:00",
+          "input_tokens": 1415,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-05T12:02:27.475966+00:00",
+          "input_tokens": 5895,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": null
+    }
+  ]
+}

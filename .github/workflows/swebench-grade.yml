@@ -26,7 +26,7 @@ jobs:
         run: uv sync --no-dev --extra swebench --frozen
       - name: Grade predictions using the pinned Lite revision
         env:
-          PREDICTIONS: ${{ inputs.predictions || 'evals/swebench/smoke/seed-1/predictions.jsonl' }}
+          PREDICTIONS: ${{ inputs.predictions }}
         run: uv run --no-sync --with swebench==4.1.0 python scripts/swebench-grade.py "$PREDICTIONS" "$RUNNER_TEMP/swebench-report"
       - name: Upload harness reports
         if: always()

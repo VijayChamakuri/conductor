@@ -1,0 +1,12 @@
+{
+  "id": "tau-refund",
+  "suite": "tau",
+  "prompt": "state.json is the database. Mark order 9 refunded. The file must parse as JSON with order.refunded true and order.id 9.",
+  "max_steps": 6,
+  "checker": {
+    "type": "json_equals",
+    "path": "state.json",
+    "content": {"order": {"id": 9, "refunded": true}}
+  },
+  "fixtures": ["state.json"]
+}

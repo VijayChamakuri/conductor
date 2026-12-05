@@ -246,7 +246,10 @@ class Store:
         with self._connection() as conn:
             conn.execute("ALTER TABLE events DISABLE TRIGGER USER")
             try:
-                conn.execute("TRUNCATE events, llm_cache, runs RESTART IDENTITY CASCADE")
+                conn.execute(
+                    "TRUNCATE events, llm_cache, runs, eval_jobs, code_chunks "
+                    "RESTART IDENTITY CASCADE"
+                )
             finally:
                 conn.execute("ALTER TABLE events ENABLE TRIGGER USER")
 

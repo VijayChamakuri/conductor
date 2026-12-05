@@ -1,0 +1,12 @@
+{
+  "id": "tau-book-seat",
+  "suite": "tau",
+  "prompt": "state.json is the database. Reserve seat 1 for Ada. The file must parse as JSON with seats[0].reserved true and seats[0].name Ada. Other fields stay as they are.",
+  "max_steps": 6,
+  "checker": {
+    "type": "json_equals",
+    "path": "state.json",
+    "content": {"seats": [{"id": 1, "reserved": true, "name": "Ada"}]}
+  },
+  "fixtures": ["state.json"]
+}

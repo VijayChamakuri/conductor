@@ -81,6 +81,7 @@ def run_eval(
     concurrency: int,
     eval_max_dollars: Decimal,
     results_dir: Path,
+    rerun_failures: int = 0,
 ) -> dict[str, Any]:
     if k < 1:
         raise ValueError("k must be >= 1")
@@ -124,6 +125,21 @@ def run_eval(
                 if record is not None:
                     records.append(record)
 
+    if rerun_failures > 0 and stopped is None:
+        # A second attempt with a different cache salt. If it passes and the
+        # first failed, the task is flaky and the summary says so.
+        by_id = {task.id: task for task in tasks}
+        for record in list(records):
+            if record.passed or record.run_id is None:
+                continue
+            task = by_id.get(record.task_id)
+            if task is None:
+                continue
+            for _extra in range(rerun_failures):
+                records.append(
+                    _attempt(task, record.index, settings, store, provider_factory, rerun=True)
+                )
+
     payload = _assemble(
         tasks=tasks,
         records=records,
@@ -136,11 +152,38 @@ def run_eval(
     stamp = started.strftime("%Y%m%dT%H%M%SZ")
     json_path = results_dir / f"eval-{stamp}.json"
     md_path = results_dir / f"eval-{stamp}.md"
-    json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(render_markdown(payload), encoding="utf-8")
+    runs_dir = _write_raw_runs(results_dir, stamp, payload)
     payload["json_path"] = str(json_path)
     payload["markdown_path"] = str(md_path)
+    payload["runs_dir"] = str(runs_dir)
+    json_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    md_path.write_text(render_markdown(payload), encoding="utf-8")
     return payload
+
+
+def _write_raw_runs(results_dir: Path, stamp: str, payload: dict[str, Any]) -> Path:
+    """One JSON file per attempt, named by run id.
+
+    The summary file is the table. These files are the raw record a later
+    worker can store on the job row without reshaping it.
+    """
+
+    runs_dir = results_dir / stamp
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    for task in payload.get("tasks") or []:
+        for attempt in task.get("attempts") or []:
+            run_id = attempt.get("run_id") or f"{task.get('id')}-{attempt.get('index')}"
+            body = {
+                "schema": "conductor.eval.run/v1",
+                "task_id": task.get("id"),
+                "run_id": attempt.get("run_id"),
+                "attempt": attempt,
+            }
+            (runs_dir / f"{run_id}.json").write_text(
+                json.dumps(body, indent=2) + "\n",
+                encoding="utf-8",
+            )
+    return runs_dir
 
 
 def _attempt(
@@ -149,10 +192,13 @@ def _attempt(
     settings: Settings,
     store: Store,
     provider_factory: ProviderFactory,
+    *,
+    rerun: bool = False,
 ) -> AttemptRecord:
+    salt = f"{task.id}:{attempt}:rerun" if rerun else f"{task.id}:{attempt}"
     salted = replace(
         settings,
-        cache_salt=f"{task.id}:{attempt}",
+        cache_salt=salt,
         max_steps=task.max_steps,
         sandbox=settings.sandbox,
     )

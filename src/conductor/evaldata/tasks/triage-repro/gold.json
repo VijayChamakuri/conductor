@@ -1,0 +1,11 @@
+[
+  {
+    "tool": "file",
+    "arguments": {
+      "operation": "write",
+      "path": "repro.txt",
+      "content": "python -c \"import app; assert app.answer()==2\"\n"
+    }
+  },
+  {"answer": "Wrote a one-line repro."}
+]

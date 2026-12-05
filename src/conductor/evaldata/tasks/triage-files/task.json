@@ -1,0 +1,8 @@
+{
+  "id": "triage-files",
+  "suite": "triage",
+  "prompt": "Issue: answer() in app.py returns 1 instead of 2. Write files.txt whose exact contents are the characters app.py followed by a single newline and nothing else.",
+  "max_steps": 6,
+  "checker": {"type": "file_equals", "path": "files.txt", "content": "app.py\n"},
+  "fixtures": ["app.py"]
+}

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import shlex
+import shutil
 from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
@@ -42,8 +43,17 @@ from conductor.models.base import ModelProvider
 from conductor.models.router import build_provider
 from conductor.otel import init_tracing
 from conductor.replay import verify_log
+from conductor.retrieval.index import index_paths, search
+from conductor.retrieval.tool import SearchExecutor
 from conductor.sandbox.factory import build_executor
 from conductor.store import RunNotFound, Store
+from conductor.swebench.estimate import estimate_subset, format_estimate
+from conductor.swebench.harness import (
+    apply_gold_fix,
+    arm64_host,
+    copy_fixture,
+    grade_fixture,
+)
 from conductor.tools.executor import ToolExecutor
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -51,8 +61,12 @@ db_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Apply SQL
 eval_app = typer.Typer(
     add_completion=False, no_args_is_help=True, help="Run the task set and report it."
 )
+swe_app = typer.Typer(add_completion=False, no_args_is_help=True, help="SWE-bench Lite subset.")
+retrieval_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Local hybrid search.")
 app.add_typer(db_app, name="db")
 app.add_typer(eval_app, name="eval")
+app.add_typer(swe_app, name="swebench")
+app.add_typer(retrieval_app, name="retrieval")
 
 
 def main() -> None:
@@ -132,7 +146,7 @@ def run(
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     try:
-        executor = _open_executor(settings)
+        executor = _open_executor(settings, store)
     except (McpError, ValueError, OSError) as exc:
         _close(built)
         raise _fail(str(exc)) from exc
@@ -189,7 +203,7 @@ def resume(
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     try:
-        executor = _open_executor(resumed)
+        executor = _open_executor(resumed, store)
     except (McpError, ValueError, OSError) as exc:
         _close(built)
         raise _fail(str(exc)) from exc
@@ -317,6 +331,14 @@ def eval_run(
             help="Call the model even when this request is already cached.",
         ),
     ] = False,
+    suite: Annotated[
+        str,
+        typer.Option("--suite", help="core (default), tau, triage, or all."),
+    ] = "core",
+    rerun_failures: Annotated[
+        int,
+        typer.Option("--rerun-failures", help="Re-run each failure to mark flakes."),
+    ] = 0,
 ) -> None:
     """Run the eval set. Checkers decide pass or fail. No model grades a model."""
 
@@ -327,7 +349,7 @@ def eval_run(
         settings = replace(settings, cache_enabled=False)
     selected = [part.strip() for part in tasks.split(",") if part.strip()] if tasks else None
     try:
-        loaded = load_tasks(selected)
+        loaded = load_tasks(selected, suite=suite)
     except (FileNotFoundError, KeyError, ValueError) as exc:
         raise _fail(str(exc)) from exc
     store = _open_store(settings)
@@ -351,6 +373,7 @@ def eval_run(
             concurrency=concurrency,
             eval_max_dollars=settings.eval_max_dollars,
             results_dir=Path(results_dir),
+            rerun_failures=rerun_failures,
         )
     except (psycopg.OperationalError, ValueError) as exc:
         raise _fail(str(exc)) from exc
@@ -364,14 +387,110 @@ def eval_run(
     )
     typer.echo(f"json: {payload['json_path']}")
     typer.echo(f"markdown: {payload['markdown_path']}")
+    if payload.get("runs_dir"):
+        typer.echo(f"runs: {payload['runs_dir']}")
     if payload.get("stopped_reason"):
         raise typer.Exit(code=2)
+
+
+@swe_app.command("estimate")
+def swebench_estimate() -> None:
+    """Print the Haiku dollar ceiling for the pinned subset. No model is called."""
+
+    payload = estimate_subset()
+    typer.echo(format_estimate(payload))
+
+
+@swe_app.command("run")
+def swebench_run(
+    fixture: Annotated[
+        bool,
+        typer.Option("--fixture", help="Grade the local fixture repo. No upstream clone."),
+    ] = False,
+    allow_emulation: Annotated[
+        bool,
+        typer.Option("--allow-emulation", help="Permit an arm64 host to attempt amd64 images."),
+    ] = False,
+) -> None:
+    """Grade FAIL_TO_PASS and PASS_TO_PASS. CI uses --fixture."""
+
+    if not fixture:
+        if arm64_host() and not allow_emulation:
+            raise _fail(
+                "This Mac is arm64. Upstream SWE-bench environments are linux/amd64. "
+                "Use --fixture here, or rerun with --allow-emulation on an x86 runner. "
+                "No image was pulled."
+            )
+        raise _fail(
+            "A full upstream checkout is not run from this command in CI. "
+            "Use --fixture for the local grader, or --allow-emulation on x86 when you "
+            "have approved a paid run."
+        )
+    workspace = Path("workspaces") / "swebench-fixture"
+    if workspace.exists():
+        shutil.rmtree(workspace)
+    copy_fixture(workspace)
+    before = grade_fixture(workspace)
+    apply_gold_fix(workspace)
+    after = grade_fixture(workspace)
+    typer.echo(
+        f"before fail_to_pass {before['fail_to_pass']} pass_to_pass {before['pass_to_pass']}"
+    )
+    typer.echo(f"after fail_to_pass {after['fail_to_pass']} pass_to_pass {after['pass_to_pass']}")
+    out = Path("results")
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "swebench-fixture.json"
+    path.write_text(json.dumps(after, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"json: {path}")
+    if not after["passed"]:
+        raise typer.Exit(code=1)
+
+
+@retrieval_app.command("eval")
+def retrieval_eval() -> None:
+    """Measure recall@5 on the labeled corpus. No paid model."""
+
+    corpus = Path(__file__).resolve().parent / "retrieval" / "corpus"
+    queries = json.loads((corpus.parent / "queries.json").read_text(encoding="utf-8"))
+    documents = [
+        (path.name, path.read_text(encoding="utf-8")) for path in sorted(corpus.glob("*.py"))
+    ]
+    settings = _settings()
+    store = _open_store(settings)
+    index_paths(store, "retrieval-eval", documents)
+    hits = 0
+    for item in queries:
+        ranked = search(store, "retrieval-eval", str(item["query"]), 5)
+        relevant = {str(path) for path in item["relevant"]}
+        if relevant & set(ranked):
+            hits += 1
+    score = hits / len(queries)
+    payload = {
+        "schema": "conductor.retrieval.recall/v1",
+        "k": 5,
+        "queries": len(queries),
+        "recall_at_5": score,
+        "embedder": "local-hash-dim-32",
+    }
+    out = Path("results")
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / "retrieval-recall.json"
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    typer.echo(f"recall@5 {score:.3f} over {len(queries)} queries")
+    typer.echo(f"json: {path}")
 
 
 @eval_app.command("compare")
 def eval_compare(
     baseline: Annotated[str, typer.Argument(help="Baseline JSON or an earlier eval result.")],
     current: Annotated[str, typer.Argument(help="Eval result JSON to check against the baseline.")],
+    significance: Annotated[
+        bool,
+        typer.Option(
+            "--significance",
+            help="Fail only on a paired bootstrap 95% CI that excludes zero. Ceilings still apply.",
+        ),
+    ] = False,
 ) -> None:
     """Print a diff and exit 1 if the current result regresses.
 
@@ -387,7 +506,7 @@ def eval_compare(
     if not current_path.is_file():
         raise _fail(f"no eval result at {current}")
     try:
-        report = compare_files(baseline_path, current_path)
+        report = compare_files(baseline_path, current_path, significance=significance)
     except (OSError, json.JSONDecodeError, ValueError, KeyError) as exc:
         raise _fail(str(exc)) from exc
     typer.echo(report.render())
@@ -619,14 +738,14 @@ def _settings(
     return settings
 
 
-def _open_executor(settings: Settings) -> ToolExecutor:
-    inner = build_executor(settings)
+def _open_executor(settings: Settings, store: Store) -> ToolExecutor:
+    inner: ToolExecutor = build_executor(settings)
     command = settings.mcp_command.strip()
-    if not command:
-        return inner
-    argv = shlex.split(command)
-    client = McpStdioClient(argv)
-    return McpToolExecutor(inner, client)
+    if command:
+        argv = shlex.split(command)
+        client = McpStdioClient(argv)
+        inner = McpToolExecutor(inner, client)
+    return SearchExecutor(inner, store)
 
 
 def _with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:

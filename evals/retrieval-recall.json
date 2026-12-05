@@ -1,0 +1,7 @@
+{
+  "schema": "conductor.retrieval.recall/v1",
+  "k": 5,
+  "queries": 4,
+  "recall_at_5": 1.0,
+  "embedder": "local-hash-dim-32"
+}

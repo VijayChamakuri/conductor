@@ -47,6 +47,7 @@ The choices and the reasons are in `docs/adr/`:
 7. [Eval methodology](docs/adr/0007-eval-methodology.md)
 8. [MCP client](docs/adr/0008-mcp-client.md)
 9. [OpenTelemetry](docs/adr/0009-opentelemetry.md)
+10. [Eval suites and jobs](docs/adr/0010-eval-suites-and-jobs.md)
 
 ## What a run guarantees
 
@@ -198,7 +199,7 @@ conductor replay RUN_ID
 conductor chaos --n N --seed SEED --cover
 ```
 
-`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. Traces are off unless `OTEL_TRACES_EXPORTER` is set. See [docs/otel.md](docs/otel.md).
+`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `--significance` uses a paired bootstrap interval instead of that per-task rule. `--suite tau` and `--suite triage` are extra suites; the default is `core`. `swebench estimate` prints a Haiku dollar ceiling and does not call a model. `retrieval eval` prints recall@k for the local search tool. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. Traces are off unless `OTEL_TRACES_EXPORTER` is set. See [docs/otel.md](docs/otel.md).
 
 Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
 
@@ -302,16 +303,20 @@ Done:
 - An MCP client for one stdio server. Tools share the executor, the budgets, and the event log. See [ADR 0008](docs/adr/0008-mcp-client.md). Conductor is not an MCP server.
 - One fallback provider, recorded on `ModelResponded` as `fallback_from`. See [ADR 0005](docs/adr/0005-pluggable-providers.md).
 - OpenTelemetry spans for the run, each model call, and each tool call, off unless `OTEL_TRACES_EXPORTER` is set. See [ADR 0009](docs/adr/0009-opentelemetry.md) and [docs/otel.md](docs/otel.md).
+- Eval suites beyond the original 20: `tau` (tool tasks checked by JSON database state) and `triage` (label, relevant file, minimal repro). They are not in the default gate. See [ADR 0010](docs/adr/0010-eval-suites-and-jobs.md).
+- A SWE-bench Lite harness for 10 pinned instances, a local fixture grader, and `conductor swebench estimate` (a dollar ceiling, not a measured score). Upstream images are linux/amd64.
+- A `search` tool: BM25 plus a local hash embedding in pgvector. recall@5 on the labeled set is in [BENCHMARKS.md](BENCHMARKS.md).
+- `eval_jobs` rows a future orchestrator can insert. A Python claim uses `FOR UPDATE SKIP LOCKED`. No TypeScript orchestrator yet.
 
 Next:
 
-- A TypeScript API other clients can call. The viewer does not provide one.
+- A TypeScript API and orchestrator that inserts `eval_jobs`. Python workers already know how to claim a row. The viewer is not that API.
+- A paid SWE-bench Lite run, only after the estimate is approved. Not measured.
 - A Grafana dashboard. Jaeger is the local trace UI. Grafana is not wired up.
 - Hosting Conductor itself as an MCP server.
 
 Later:
 
-- SWE-bench Lite and tau-bench tasks.
 - gVisor or Firecracker, and a warm sandbox pool.
 - A GitHub App.
 - A GRPO and LoRA training gym.

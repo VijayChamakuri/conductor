@@ -1,0 +1,12 @@
+{
+  "id": "tau-transfer",
+  "suite": "tau",
+  "prompt": "state.json is the database. Move 15 from account a to account b. The file must parse as JSON with a.balance 35 and b.balance 25.",
+  "max_steps": 6,
+  "checker": {
+    "type": "json_equals",
+    "path": "state.json",
+    "content": {"accounts": [{"id": "a", "balance": 35}, {"id": "b", "balance": 25}]}
+  },
+  "fixtures": ["state.json"]
+}

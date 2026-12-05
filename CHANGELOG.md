@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `conductor replay` re-folds a run and checks the final state without calling a model or a tool.
+- `--crash-after` accepts `model`, `model-responded`, `tool`, and `observation`. `scripts/chaos.sh` SIGKILLs a fake-provider run at one of those boundaries and resumes it. A completed log has one observation per tool call. The open tool can still have run twice. See ADR 0003.
+- Stdio MCP client (`--mcp`). A tiny `ping` server lives at `python -m conductor.mcp.demo_server`. See ADR 0008.
+- `--fallback` calls one backup provider when the primary raises `ProviderError`, and records `fallback_from` on `ModelResponded`. See ADR 0005.
+- OpenTelemetry spans, off by default. `docker compose --profile otel` starts Jaeger. See ADR 0009 and `docs/otel.md`.
+
 ## [0.1.0] - 2026-12-05
 
 First release candidate. The version in `pyproject.toml` and `src/conductor/__init__.py` is `0.1.0`. This changelog does not create a git tag. If the tag is applied on a later day, change the date above to that day.

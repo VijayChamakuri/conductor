@@ -45,6 +45,8 @@ The choices and the reasons are in `docs/adr/`:
 5. [Pluggable providers](docs/adr/0005-pluggable-providers.md)
 6. [Docker sandbox](docs/adr/0006-docker-sandbox.md)
 7. [Eval methodology](docs/adr/0007-eval-methodology.md)
+8. [MCP client](docs/adr/0008-mcp-client.md)
+9. [OpenTelemetry](docs/adr/0009-opentelemetry.md)
 
 ## What a run guarantees
 
@@ -190,10 +192,13 @@ conductor eval run [--provider NAME] [--model ID] [--sandbox local|docker]
 conductor eval report EVAL_JSON
 conductor eval compare BASELINE CURRENT
 conductor eval baseline EVAL_JSON --output evals/baseline.json
-conductor run TASK --crash-after observation
+conductor run TASK --crash-after model|model-responded|tool|observation
+conductor run TASK --fallback PROVIDER --mcp MCP_COMMAND
+conductor replay RUN_ID
+conductor chaos --n N --seed SEED --cover
 ```
 
-`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `run --crash-after observation` exits 3 on purpose after a tool result is committed, so `resume` can continue that run.
+`eval compare` prints a diff and exits 1 when a previously passing task regresses, the solved count drops, or a recorded cost or token ceiling is exceeded. `run --crash-after` exits 3 at a commit boundary. `replay` re-folds the log and does not call a model or a tool. `chaos` SIGKILLs fake-provider runs at those boundaries and resumes them. `--fallback` is used only when the primary provider errors. `--mcp` adds tools from one stdio MCP server. Traces are off unless `OTEL_TRACES_EXPORTER` is set. See [docs/otel.md](docs/otel.md).
 
 Flags override the environment for that process. They are copied onto `RunStarted`. A later `resume` keeps the provider, model, and caps the run started with, and reads the API key from the current environment.
 
@@ -292,12 +297,17 @@ Done:
 - Bootstrap CI: ruff, mypy, pytest, and the fake eval smoke, in `.github/workflows/ci.yml`.
 - Eval regression gate: every pull request runs the 20 tasks with the fake provider in Docker and fails if a passing task regresses.
 - A minimal read-only Next.js trace viewer in `viewer/`: a runs list and one run's events. It queries Postgres. It is not a TypeScript API.
+- `conductor replay` checks that a log folds to one final state, without calling a model or a tool.
+- Crash boundaries `model`, `model-responded`, `tool`, and `observation`, and `scripts/chaos.sh` which SIGKILLs a fake run at one of them and resumes. See [ADR 0003](docs/adr/0003-idempotency-keys.md).
+- An MCP client for one stdio server. Tools share the executor, the budgets, and the event log. See [ADR 0008](docs/adr/0008-mcp-client.md). Conductor is not an MCP server.
+- One fallback provider, recorded on `ModelResponded` as `fallback_from`. See [ADR 0005](docs/adr/0005-pluggable-providers.md).
+- OpenTelemetry spans for the run, each model call, and each tool call, off unless `OTEL_TRACES_EXPORTER` is set. See [ADR 0009](docs/adr/0009-opentelemetry.md) and [docs/otel.md](docs/otel.md).
 
 Next:
 
 - A TypeScript API other clients can call. The viewer does not provide one.
-- OpenTelemetry export and a Grafana dashboard.
-- An MCP client and server.
+- A Grafana dashboard. Jaeger is the local trace UI. Grafana is not wired up.
+- Hosting Conductor itself as an MCP server.
 
 Later:
 

@@ -47,6 +47,10 @@ class Settings:
     sandbox_pids: int = 128
     cache_salt: str = ""
     eval_max_dollars: Decimal = Decimal("2")
+    # Optional second provider. Used only when the primary raises ProviderError.
+    fallback: str = ""
+    # Command argv, shell-quoted, for one stdio MCP server. Empty means none.
+    mcp_command: str = ""
     # Ephemeral `docker run --network` value for this attempt. Empty means
     # the usual none-or-allowlist choice. Not a secret and not stable
     # across processes.
@@ -100,6 +104,8 @@ class Settings:
             sandbox_pids=_int(env, "CONDUCTOR_SANDBOX_PIDS", 128, minimum=8),
             cache_salt=env.get("CONDUCTOR_CACHE_SALT", ""),
             eval_max_dollars=_decimal(env, "CONDUCTOR_EVAL_MAX_DOLLARS", "2"),
+            fallback=env.get("CONDUCTOR_FALLBACK", "").strip().lower(),
+            mcp_command=env.get("CONDUCTOR_MCP", "").strip(),
         )
 
     def public_dict(self) -> dict[str, object]:
@@ -120,6 +126,8 @@ class Settings:
             "sandbox": self.sandbox,
             "sandbox_allow": self.sandbox_allow,
             "cache_salt": self.cache_salt,
+            "fallback": self.fallback,
+            "mcp_command": self.mcp_command,
         }
 
 

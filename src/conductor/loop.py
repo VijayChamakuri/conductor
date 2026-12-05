@@ -27,12 +27,14 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from conductor.budget import budget_block_reason
+from conductor.chaos import maybe_chaos
 from conductor.config import Settings
 from conductor.events import Event, EventType, tool_idempotency_key
 from conductor.fold import PendingTool, RunState, fold
 from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError
 from conductor.models.router import CachingProvider, request_cache_key
+from conductor.otel import span
 from conductor.pricing import estimate_cost_usd
 from conductor.prompts import SYSTEM_PROMPT
 from conductor.store import IdempotencyConflict, NewEvent, RunNotFound, Store
@@ -180,6 +182,19 @@ def continue_run(
             enabled=True,
         )
     )
+    with span("conductor.run", **{"conductor.run_id": str(run_id)}):
+        return _drive(run_id, store, cached, executor, clock, env, hooks)
+
+
+def _drive(
+    run_id: UUID,
+    store: Store,
+    cached: ModelProvider,
+    executor: ToolExecutor,
+    clock: Clock,
+    env: Mapping[str, str],
+    hooks: LoopHooks | None,
+) -> RunState:
     with store.run_lock(run_id):
         while True:
             state = fold(store.load_events(run_id))
@@ -219,7 +234,23 @@ def continue_run(
             request = _request_from_state(state, executor)
             started = clock.monotonic()
             try:
-                response = cached.complete(request)
+                with span("conductor.model") as current:
+                    response = cached.complete(request)
+                    if current is not None:
+                        answered = response.provider or state.provider or ""
+                        cost = estimate_cost_usd(
+                            answered,
+                            response.model or state.model or "",
+                            response.input_tokens,
+                            response.output_tokens,
+                        )
+                        current.set_attribute("conductor.provider", answered)
+                        current.set_attribute("conductor.model", response.model)
+                        current.set_attribute("conductor.input_tokens", response.input_tokens)
+                        current.set_attribute("conductor.output_tokens", response.output_tokens)
+                        current.set_attribute("conductor.cost_usd", str(cost))
+                        if response.fallback_from:
+                            current.set_attribute("conductor.fallback_from", response.fallback_from)
             except ProviderError as exc:
                 store.append(
                     run_id,
@@ -227,12 +258,16 @@ def continue_run(
                 )
                 return fold(store.load_events(run_id))
             duration_ms = _elapsed_ms(clock, started)
+            # The provider has returned and the cache row is committed. The
+            # model events are not. A kill here is a cache hit on resume.
+            maybe_chaos("model", run_id)
             if hooks and hooks.after_model_call:
                 hooks.after_model_call(response)
             step = state.usage.model_calls + 1
             events = store.append_many(
                 run_id, _model_events(state, request, response, step, duration_ms)
             )
+            maybe_chaos("model-responded", run_id)
             if hooks and hooks.after_events:
                 hooks.after_events(events)
 
@@ -268,7 +303,8 @@ def _model_events(
     step: int,
     duration_ms: int,
 ) -> list[NewEvent]:
-    provider = state.provider or response.provider
+    requested = state.provider or response.provider
+    answered = response.provider or requested
     model = state.model or response.model
     if response.cached:
         billed_in = 0
@@ -277,11 +313,11 @@ def _model_events(
     else:
         billed_in = response.input_tokens
         billed_out = response.output_tokens
-        cost = estimate_cost_usd(provider, model, billed_in, billed_out)
+        cost = estimate_cost_usd(answered, model, billed_in, billed_out)
     # `model_*` is the cost of the provider call that produced this response,
     # including when this step is replaying that call from the cache. The
     # billed fields stay zero on a hit so a rerun does not spend the cap.
-    model_cost = estimate_cost_usd(provider, model, response.input_tokens, response.output_tokens)
+    model_cost = estimate_cost_usd(answered, model, response.input_tokens, response.output_tokens)
     usage = {
         "input_tokens": billed_in,
         "output_tokens": billed_out,
@@ -298,7 +334,7 @@ def _model_events(
             payload={
                 "step": step,
                 "model": model,
-                "provider": provider,
+                "provider": requested,
                 "cache_key": request_cache_key(request),
             },
         ),
@@ -314,7 +350,8 @@ def _model_events(
                 "raw_content": [dict(block) for block in response.raw_content],
                 "usage": usage,
                 "model": response.model or model,
-                "provider": response.provider or provider,
+                "provider": answered,
+                "fallback_from": response.fallback_from,
                 "cached": response.cached,
                 "duration_ms": duration_ms,
                 "stop_reason": response.stop_reason,
@@ -349,12 +386,16 @@ def _apply_tool(
         raise RuntimeError("idempotency key on the folded tool does not match the formula")
     workspace = Path(state.workspace or ".")
     started = clock.monotonic()
-    result = executor.execute(
-        pending.call.name,
-        dict(pending.call.arguments),
-        ToolContext(workspace=workspace, environ=environ),
-    )
+    with span("conductor.tool", **{"conductor.tool.name": pending.call.name}):
+        result = executor.execute(
+            pending.call.name,
+            dict(pending.call.arguments),
+            ToolContext(workspace=workspace, environ=environ),
+        )
     duration_ms = _elapsed_ms(clock, started)
+    # The tool has run. ToolCalled and Observation are not committed yet.
+    # A kill here retries this one tool. That is at-least-once.
+    maybe_chaos("tool", run_id)
     if hooks and hooks.before_observation_commit:
         hooks.before_observation_commit()
     try:
@@ -394,6 +435,7 @@ def _apply_tool(
         # our insert. The row is the result. Do not raise, and do not run
         # the tool again on the next iteration: the fold will see it.
         return
+    maybe_chaos("observation", run_id)
     if hooks and hooks.after_events:
         hooks.after_events(events)
 

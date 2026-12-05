@@ -19,5 +19,14 @@ services:
       timeout: 5s
       retries: 30
 
+  # Optional. `docker compose --profile otel up -d` only.
+  # Jaeger UI is http://127.0.0.1:16686. OTLP HTTP is port 4318.
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    profiles: ["otel"]
+    ports:
+      - "16686:16686"
+      - "4318:4318"
+
 volumes:
   conductor_pg:

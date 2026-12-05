@@ -14,6 +14,7 @@ account" and from "stop here and resume".
 from __future__ import annotations
 
 import json
+import shlex
 from collections.abc import Sequence
 from dataclasses import replace
 from decimal import Decimal
@@ -25,6 +26,7 @@ import psycopg
 import typer
 
 from conductor import __version__
+from conductor.chaos import ChaosError, run_chaos
 from conductor.config import ConfigError, Settings, load_dotenv
 from conductor.eval.compare import compare_files, write_baseline
 from conductor.eval.report import load_result, render_markdown, render_trace
@@ -34,10 +36,15 @@ from conductor.eval.tasks import Task, load_tasks
 from conductor.events import Event, EventType
 from conductor.fold import RunState, fold
 from conductor.loop import CrashRequested, LoopHooks, continue_run, start_run
+from conductor.mcp.executor import McpToolExecutor
+from conductor.mcp.stdio import McpError, McpStdioClient
 from conductor.models.base import ModelProvider
 from conductor.models.router import build_provider
+from conductor.otel import init_tracing
+from conductor.replay import verify_log
 from conductor.sandbox.factory import build_executor
 from conductor.store import RunNotFound, Store
+from conductor.tools.executor import ToolExecutor
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 db_app = typer.Typer(add_completion=False, no_args_is_help=True, help="Apply SQL migrations.")
@@ -51,6 +58,7 @@ app.add_typer(eval_app, name="eval")
 def main() -> None:
     # Shell variables win over .env so a one-off command can override a file.
     load_dotenv(Path.cwd() / ".env")
+    init_tracing()
     app()
 
 
@@ -82,14 +90,24 @@ def run(
         str | None,
         typer.Option("--sandbox", help="local (default) or docker."),
     ] = None,
+    fallback: Annotated[
+        str | None,
+        typer.Option("--fallback", help="Provider to call if the primary raises ProviderError."),
+    ] = None,
+    mcp: Annotated[
+        str | None,
+        typer.Option("--mcp", help="Stdio MCP server command. Tools join the executor."),
+    ] = None,
     crash_after: Annotated[
         str | None,
         typer.Option(
             "--crash-after",
             help=(
-                "Stop on purpose once this point is committed, so a later "
-                "`resume` can continue the same run. "
-                "`observation`: the tool result is in the log and is not run again."
+                "Stop on purpose at a commit boundary so resume can continue. "
+                "model: provider returned, model events not committed. "
+                "model-responded: ModelRequested and ModelResponded are committed. "
+                "tool: the tool ran, ToolCalled and Observation are not committed. "
+                "observation: the observation is committed and is not run again."
             ),
         ),
     ] = None,
@@ -105,6 +123,8 @@ def run(
         max_tokens=max_tokens,
         max_wall_seconds=max_wall_seconds,
         sandbox=sandbox,
+        fallback=fallback,
+        mcp=mcp,
     )
     store = _open_store(settings)
     try:
@@ -112,11 +132,16 @@ def run(
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     try:
+        executor = _open_executor(settings)
+    except (McpError, ValueError, OSError) as exc:
+        _close(built)
+        raise _fail(str(exc)) from exc
+    try:
         try:
             state = start_run(
                 store=store,
                 provider=built,
-                executor=build_executor(settings),
+                executor=executor,
                 task=task,
                 settings=settings,
                 hooks=hooks,
@@ -128,6 +153,7 @@ def run(
             raise _fail(f"could not reach Postgres: {exc}") from exc
     finally:
         _close(built)
+        _close(executor)
     _emit(store, state)
     raise typer.Exit(_exit_code(state))
 
@@ -163,18 +189,71 @@ def resume(
     except ConfigError as exc:
         raise _fail(str(exc)) from exc
     try:
+        executor = _open_executor(resumed)
+    except (McpError, ValueError, OSError) as exc:
+        _close(built)
+        raise _fail(str(exc)) from exc
+    try:
         finished = continue_run(
             parsed,
             store=store,
             provider=built,
-            executor=build_executor(resumed),
+            executor=executor,
         )
     except RunNotFound as exc:
         raise _fail(str(exc)) from exc
     finally:
         _close(built)
+        _close(executor)
     _emit(store, finished)
     raise typer.Exit(_exit_code(finished))
+
+
+@app.command()
+def replay(
+    run_id: Annotated[str, typer.Argument(help="Run UUID.")],
+) -> None:
+    """Re-fold the log and check it. Does not call the model or any tool."""
+
+    settings = _settings()
+    parsed = _parse_run_id(run_id)
+    store = _open_store(settings)
+    try:
+        events = store.load_events(parsed) if store.get_run(parsed) is not None else None
+    except psycopg.OperationalError as exc:
+        raise _fail(f"could not reach Postgres: {exc}") from exc
+    if events is None:
+        raise _fail(f"no run with id {parsed}")
+    problems = verify_log(events)
+    state = fold(events)
+    observations = sum(1 for event in events if event.type is EventType.OBSERVATION)
+    typer.echo(f"run_id: {parsed}")
+    typer.echo(f"status: {state.status}")
+    typer.echo(f"events: {len(events)}")
+    typer.echo(f"observations: {observations}")
+    if problems:
+        for problem in problems:
+            typer.echo(f"problem: {problem}", err=True)
+        raise typer.Exit(code=1)
+    typer.echo("replay: ok")
+
+
+@app.command()
+def chaos(
+    n: Annotated[int, typer.Option("--n", help="How many runs to kill and resume.")] = 4,
+    seed: Annotated[int, typer.Option("--seed", help="Seed for boundary choice.")] = 1,
+    cover: Annotated[
+        bool,
+        typer.Option("--cover", help="Walk model, model-responded, tool, observation in order."),
+    ] = False,
+) -> None:
+    """SIGKILL fake-provider runs at a commit boundary, then resume and replay."""
+
+    settings = _settings()
+    try:
+        run_chaos(n=n, seed=seed, cover=cover, database_url=settings.database_url)
+    except (ChaosError, psycopg.OperationalError, OSError) as exc:
+        raise _fail(str(exc)) from exc
 
 
 @app.command()
@@ -512,6 +591,8 @@ def _settings(
     max_tokens: int | None = None,
     max_wall_seconds: float | None = None,
     sandbox: str | None = None,
+    fallback: str | None = None,
+    mcp: str | None = None,
 ) -> Settings:
     try:
         settings = Settings.from_env()
@@ -531,7 +612,21 @@ def _settings(
         settings = replace(settings, max_wall_seconds=max_wall_seconds)
     if sandbox is not None:
         settings = replace(settings, sandbox=sandbox.strip().lower())
+    if fallback is not None:
+        settings = replace(settings, fallback=fallback.strip().lower())
+    if mcp is not None:
+        settings = replace(settings, mcp_command=mcp.strip())
     return settings
+
+
+def _open_executor(settings: Settings) -> ToolExecutor:
+    inner = build_executor(settings)
+    command = settings.mcp_command.strip()
+    if not command:
+        return inner
+    argv = shlex.split(command)
+    client = McpStdioClient(argv)
+    return McpToolExecutor(inner, client)
 
 
 def _with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:
@@ -547,6 +642,8 @@ def _with_saved_run(settings: Settings, header: dict[str, Any]) -> Settings:
         sandbox=str(config.get("sandbox") or settings.sandbox),
         sandbox_allow=str(config.get("sandbox_allow") or ""),
         cache_salt=str(config.get("cache_salt") or ""),
+        fallback=str(config.get("fallback") or ""),
+        mcp_command=str(config.get("mcp_command") or ""),
     )
 
 
@@ -573,22 +670,47 @@ def _migrate() -> None:
         typer.echo("database is up to date")
 
 
+_CRASH_POINTS = {
+    "model": "provider returned, model events are not committed",
+    "model-responded": "ModelRequested and ModelResponded are committed",
+    "tool": "tool ran, ToolCalled and Observation are not committed",
+    "observation": "observation is committed",
+}
+
+
 def _crash_hooks(crash_after: str | None) -> LoopHooks | None:
     if crash_after is None:
         return None
     point = crash_after.strip().lower()
-    if point != "observation":
-        raise _fail("--crash-after must be 'observation'")
+    if point not in _CRASH_POINTS:
+        names = ", ".join(_CRASH_POINTS)
+        raise _fail(f"--crash-after must be one of {names}")
+    message = _CRASH_POINTS[point]
 
-    def _after_observation(events: Sequence[Event]) -> None:
-        if any(event.type is EventType.OBSERVATION for event in events):
-            raise CrashRequested("stopped after an observation was committed")
+    def _after_model(_response: object) -> None:
+        if point == "model":
+            raise CrashRequested(message)
 
-    return LoopHooks(after_events=_after_observation)
+    def _before_observation() -> None:
+        if point == "tool":
+            raise CrashRequested(message)
+
+    def _after_events(events: Sequence[Event]) -> None:
+        kinds = {event.type for event in events}
+        if point == "model-responded" and EventType.MODEL_RESPONDED in kinds:
+            raise CrashRequested(message)
+        if point == "observation" and EventType.OBSERVATION in kinds:
+            raise CrashRequested(message)
+
+    return LoopHooks(
+        after_model_call=_after_model,
+        before_observation_commit=_before_observation,
+        after_events=_after_events,
+    )
 
 
 def _emit_crash(store: Store, exc: CrashRequested) -> None:
-    typer.echo("crashed on purpose after the observation committed")
+    typer.echo(f"crashed on purpose: {exc}")
     if exc.run_id is None:
         typer.echo(str(exc))
         return

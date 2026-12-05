@@ -70,6 +70,9 @@ class ModelResponse:
     raw_content: tuple[dict[str, Any], ...]
     stop_reason: str | None
     cached: bool = False
+    # Set when a fallback provider produced this response. The event log keeps
+    # it so a resume can show who was asked and who answered.
+    fallback_from: str | None = None
 
 
 def message_to_dict(message: Message) -> dict[str, Any]:
@@ -108,6 +111,7 @@ def response_to_dict(response: ModelResponse) -> dict[str, Any]:
         "raw_content": list(response.raw_content),
         "stop_reason": response.stop_reason,
         "cached": response.cached,
+        "fallback_from": response.fallback_from,
     }
 
 
@@ -131,4 +135,5 @@ def response_from_dict(payload: dict[str, Any]) -> ModelResponse:
         raw_content=tuple(dict(block) for block in raw),
         stop_reason=payload.get("stop_reason"),
         cached=bool(payload.get("cached")),
+        fallback_from=str(payload["fallback_from"]) if payload.get("fallback_from") else None,
     )

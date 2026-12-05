@@ -59,3 +59,7 @@ model, so rotating a key does not require editing the log, and changing
 - A model that rejects `thinking: disabled` (some Claude models do) needs
   `CONDUCTOR_THINKING=adaptive`. The README says so. The default is the
   cheap path, not the most capable one.
+
+## Amendment (2026-12-05)
+
+`CONDUCTOR_FALLBACK` (or `--fallback`) names one backup provider. It is called only when the primary raises `ProviderError` before a response exists. `ModelRequested` records the provider that was asked. `ModelResponded` records the provider that answered, and `fallback_from` when that was the backup. There is no chain longer than one, and a cache hit is not a fallback.

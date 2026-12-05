@@ -1,0 +1,10 @@
+# Context for api/Dockerfile (built from the repository root).
+**/node_modules
+**/dist
+**/.next
+.venv
+.git
+workspaces
+results
+.env
+.env.*

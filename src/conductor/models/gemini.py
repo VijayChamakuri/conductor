@@ -24,6 +24,7 @@ instead and the router's validation does the enforcing (ADR 0012).
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -32,6 +33,7 @@ import httpx
 from conductor.messages import Message, ModelRequest, ModelResponse, ToolCall, ToolSpec
 from conductor.models.base import ProviderError
 from conductor.models.http import post_json
+from conductor.models.quota import QuotaLimiter
 from conductor.models.structured import schema_instruction
 
 GEMINI_URL = "https://generativelanguage.googleapis.com"
@@ -73,8 +75,12 @@ class GeminiProvider:
         client: httpx.Client | None = None,
         timeout_seconds: float = 60.0,
         base_url: str = GEMINI_URL,
+        seed: int | None = None,
+        limiter: QuotaLimiter | None = None,
     ) -> None:
         self._api_key = api_key
+        self._seed = seed
+        self._limiter = limiter
         self._owns_client = client is None
         self._client = client or httpx.Client(base_url=base_url, timeout=timeout_seconds)
 
@@ -86,16 +92,45 @@ class GeminiProvider:
             self._client.close()
 
     def complete(self, request: ModelRequest) -> ModelResponse:
+        body = build_gemini_body(request)
+        if self._seed is not None:
+            body["generationConfig"]["seed"] = self._seed
+        if self._limiter is not None:
+            self._limiter.acquire(len(json.dumps(body, ensure_ascii=False).encode("utf-8")))
         payload = post_json(
             self._client,
             f"/v1beta/models/{quote(request.model, safe='')}:generateContent",
             provider="gemini",
             headers={"x-goog-api-key": self._api_key, "content-type": "application/json"},
-            body=build_gemini_body(request),
+            body=body,
             secrets=(self._api_key,),
+            check_error=self._check_quota,
         )
         turn = sum(1 for message in request.messages if message.role == "assistant")
         return parse_gemini_response(payload, model=request.model, turn=turn)
+
+    def _check_quota(self, response: httpx.Response) -> None:
+        if self._limiter is None or response.status_code != 429:
+            return
+        try:
+            error = response.json()["error"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if not isinstance(error, dict) or error.get("status") != "RESOURCE_EXHAUSTED":
+            return
+        # Use Google QuotaFailure metadata. Minute limits and unspecified 429s
+        # stay in the regular Retry-After/jitter path.
+        for detail in error.get("details") or []:
+            if not isinstance(detail, dict) or detail.get("@type") != (
+                "type.googleapis.com/google.rpc.QuotaFailure"
+            ):
+                continue
+            for violation in detail.get("violations") or []:
+                if not isinstance(violation, dict):
+                    continue
+                quota = " ".join(str(violation.get(key, "")) for key in ("quotaId", "quotaMetric"))
+                if re.search(r"per[_ -]?day|daily|(?:^|\W)rpd(?:$|\W)", quota, re.I):
+                    raise self._limiter.block_day()
 
 
 def build_gemini_body(request: ModelRequest) -> dict[str, Any]:

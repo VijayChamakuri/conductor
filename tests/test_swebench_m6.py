@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import random
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 import pytest
@@ -17,6 +19,7 @@ from conductor.loop import prepare_run
 from conductor.messages import ModelRequest
 from conductor.models.gemini import GeminiProvider
 from conductor.models.quota import (
+    GEMINI_31_FLASH_LITE,
     GEMINI_FLASH_LITE,
     PACIFIC,
     Bucket,
@@ -28,11 +31,13 @@ from conductor.models.quota import (
 from conductor.models.retry import RetryingProvider, RetryPolicy
 from conductor.models.stub_server import StubServer
 from conductor.store import Store
+from conductor.swebench import generate as generation
 from conductor.swebench.estimate import HAIKU, check_cap, estimate_subset, format_estimate
-from conductor.swebench.generate import Generation, _patch, generate
+from conductor.swebench.generate import Generation, _attempt_end_reason, _patch, generate
 from conductor.swebench.requests import MeteredProvider, RequestLedger, ReservationExhausted
 from conductor.swebench.results import collect, instance_bootstrap, render, summarize
 from conductor.swebench.subset import SUBSET_SIZE, load_pinned, sample_ids
+from conductor.tools.base import ToolContext, ToolResult
 from conductor.tools.executor import LocalExecutor
 from conductor.worker import Worker, WorkerOptions
 
@@ -231,7 +236,7 @@ def test_budget_precheck_and_request_projection(settings: Settings, tmp_path: Pa
             say=print,
         )
     assert not path.exists()
-    assert "1440 / 500 RPD" in format_estimate(estimate_subset("gemini"))
+    assert "3600 / 500 RPD" in format_estimate(estimate_subset("gemini"))
 
 
 def test_attempt_budget_retains_ambiguous_dispatch_reservations(
@@ -336,3 +341,176 @@ def test_diff_collection_uses_trusted_git_metadata(tmp_path: Path) -> None:
     fake_config.write_text(f"gitdir: /nonexistent/{uuid4()}\n")
     result = _patch(workspace, repo, base)
     assert "-before\n+after\n" in result
+
+
+def test_tool_exception_reaches_stub_and_run_continues(
+    store: Store, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dummy_key = "fake-value-for-redaction"
+    monkeypatch.setenv("TEST_TOOL_API_KEY", dummy_key)
+
+    class RaisingExecutor(LocalExecutor):
+        def execute(self, name: str, arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
+            raise OSError(f"cannot read fixture for {dummy_key}{chr(0)}")
+
+    settings = replace(
+        settings,
+        provider="gemini",
+        model=GEMINI_31_FLASH_LITE,
+        price_in=Decimal(0),
+        price_out=Decimal(0),
+    )
+    run_id = prepare_run(store=store, task="Read the fixture.", settings=settings)
+    job_id = runqueue.enqueue_run(store, run_id, kind="eval")
+    owner = "tool-exception-test"
+    replies = [
+        (
+            200,
+            {
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "functionCall": {
+                                        "name": "file",
+                                        "args": {"operation": "read", "path": "fixture.txt"},
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                ]
+            },
+        ),
+        (
+            200,
+            {"candidates": [{"content": {"parts": [{"text": "The fixture could not be read."}]}}]},
+        ),
+    ]
+    with StubServer(gemini_responses=replies) as stub:
+        adapter = GeminiProvider(api_key="fixture", base_url=stub.base_url.removesuffix("/v1"))
+        worker = Worker(
+            store, settings, WorkerOptions(owner), executor=RaisingExecutor(), log=False
+        )
+        job = runqueue.claim(store, owner, 30, kind="eval", run_id=run_id)
+        assert job is not None
+        worker.run_eval_job(job, adapter)
+
+    events = store.load_events(run_id)
+    (observation,) = [e.payload for e in events if e.type == EventType.OBSERVATION]
+    output = r"OSError: cannot read fixture for [redacted]\x00"
+    assert observation["is_error"] and observation["output"] == output
+    response = stub.requests[1]["contents"][-1]["parts"][0]["functionResponse"]
+    assert response == {"name": "file", "response": {"error": output}}
+    assert dummy_key not in str(events)
+    assert fold(events).status == "completed"
+    assert runqueue.get_job(store, job_id)["state"] == "succeeded"
+
+
+@pytest.mark.parametrize(
+    ("status", "budget", "error_type", "expected"),
+    [
+        ("completed", None, None, ("finished", None)),
+        ("budget_exceeded", "max_steps", None, ("step_budget", "max_steps")),
+        ("budget_exceeded", "max_tokens", None, ("token_budget", "max_tokens")),
+        ("budget_exceeded", "max_dollars", None, ("token_budget", "max_dollars")),
+        ("budget_exceeded", "max_wall_seconds", None, ("time_budget", "max_wall_seconds")),
+        ("failed", None, "provider", ("provider_error", "provider")),
+        ("failed", None, "model_request_budget", ("token_budget", "max_dollars")),
+        ("failed", None, "model_call_budget", ("step_budget", "model_call_budget")),
+    ],
+)
+def test_attempt_reason(status, budget, error_type, expected) -> None:
+    assert _attempt_end_reason(status, budget, error_type) == expected
+
+
+def test_predictions_and_sidecar_keep_empty_budget_endings(tmp_path: Path) -> None:
+    reasons = [
+        "finished",
+        "step_budget",
+        "token_budget",
+        "time_budget",
+        "provider_error",
+        "quota_paused",
+    ]
+    rows = [
+        {
+            "instance_id": reason,
+            "run_id": str(uuid4()),
+            "end_reason": reason,
+            "reason_detail": None,
+            "resume_at": None,
+            "model_patch": "partial edit" if reason == "provider_error" else "",
+        }
+        for reason in reasons
+    ]
+    generation._write_seed(tmp_path, {"model": GEMINI_31_FLASH_LITE}, 1, rows)
+    predictions = [
+        json.loads(line) for line in (tmp_path / "predictions.jsonl").read_text().splitlines()
+    ]
+    assert [row["instance_id"] for row in predictions] == reasons[:4]
+    assert all(row["model_patch"] == "" and len(row) == 3 for row in predictions)
+    sidecar = json.loads((tmp_path / "predictions.meta.json").read_text())["attempts"]
+    assert [row["end_reason"] for row in sidecar] == reasons
+    assert [row["included"] for row in sidecar] == [True] * 4 + [False] * 2
+    assert sidecar[-2]["patch_bytes"] == len("partial edit")
+    summary = json.loads((tmp_path / "generation.json").read_text())
+    assert summary["end_reasons"] == dict.fromkeys(reasons, 1)
+
+
+def test_generation_persists_pause_and_replaces_it_after_resume(
+    store: Store, settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    instance = load_pinned()[0]
+    monkeypatch.setattr(
+        generation,
+        "load_dataset",
+        lambda: [
+            {
+                "instance_id": instance.instance_id,
+                "repo": instance.repo,
+                "base_commit": instance.base_commit,
+            }
+        ],
+    )
+    resume_at = datetime(2026, 12, 6, 8, tzinfo=UTC)
+    run_ids = []
+
+    def attempt(_store, _settings, _config, _seed, _instance, _row, run_id):
+        run_ids.append(run_id)
+        paused = len(run_ids) == 1
+        return {
+            "instance_id": instance.instance_id,
+            "run_id": str(run_id),
+            "end_reason": "quota_paused" if paused else "finished",
+            "reason_detail": None,
+            "resume_at": resume_at if paused else None,
+            "model_patch": "" if paused else "diff",
+            "model_calls": 1,
+        }
+
+    monkeypatch.setattr(generation, "_attempt", attempt)
+    config = Generation("gemini", 1, 1, Decimal(0), Quota(), model=GEMINI_31_FLASH_LITE)
+    output = tmp_path / "campaign"
+    output.mkdir()
+    seed_dir = output / "seed-1"
+    assert not generation._generate(settings, config, output, config.plan, wait=False, say=print)
+    paused = json.loads((seed_dir / "generation.json").read_text())
+    assert paused["end_reasons"] == {"quota_paused": 1}
+    assert (seed_dir / "predictions.jsonl").read_text() == ""
+    assert generation._generate(settings, config, output, config.plan, wait=False, say=print)
+    finished = json.loads((seed_dir / "generation.json").read_text())
+    assert finished["end_reasons"] == {"finished": 1}
+    assert run_ids[0] == run_ids[1]
+    assert json.loads((seed_dir / "predictions.jsonl").read_text())["model_patch"] == "diff"
+
+
+def test_free_tier_quota_is_per_model(store: Store) -> None:
+    quota = Quota(rpm=15, tpm=250_000, rpd=1)
+    first = QuotaLimiter(store, "gemini", GEMINI_31_FLASH_LITE, quota)
+    second = QuotaLimiter(store, "gemini", GEMINI_FLASH_LITE, quota)
+    first.acquire(1)
+    with pytest.raises(DailyQuotaExceeded):
+        first.acquire(1)
+    second.acquire(1)

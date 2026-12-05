@@ -8,7 +8,7 @@ errors are `RetryableProviderError`; any other 4xx is a plain
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -26,6 +26,7 @@ def post_json(
     headers: dict[str, str],
     body: dict[str, Any],
     secrets: Iterable[str] = (),
+    check_error: Callable[[httpx.Response], None] | None = None,
 ) -> dict[str, Any]:
     hidden = [secret for secret in secrets if secret]
     try:
@@ -40,6 +41,8 @@ def post_json(
         ) from exc
     status = response.status_code
     if status >= 400:
+        if check_error is not None:
+            check_error(response)
         detail = _scrub(response.text[:500], hidden)
         message = f"{provider} HTTP {status}: {detail}"
         if status == 429 or status >= 500:

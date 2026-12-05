@@ -189,26 +189,26 @@ class Settings:
         return {"input_per_million": str(self.price_in), "output_per_million": str(self.price_out)}
 
 
-def load_dotenv(path: Path) -> None:
-    """Load KEY=VALUE lines into the environment without overriding it.
-
-    A variable already set in the shell wins. That lets CI and tests pin
-    `CONDUCTOR_PROVIDER=fake` even if a developer's `.env` points at Anthropic.
-    """
-
+def dotenv_values(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
     if not path.is_file():
-        return
+        return values
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-        key, value = line.split("=", 1)
-        key = key.strip()
-        value = value.strip()
+        key, value = (part.strip() for part in line.split("=", 1))
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
             value = value[1:-1]
-        if key and key not in os.environ:
-            os.environ[key] = value
+        if key:
+            values.setdefault(key, value)
+    return values
+
+
+def load_dotenv(path: Path) -> None:
+    """Load KEY=VALUE lines without overriding the shell environment."""
+    for key, value in dotenv_values(path).items():
+        os.environ.setdefault(key, value)
 
 
 _HOST = re.compile(r"^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")

@@ -96,6 +96,7 @@ def prepare_run(
     task: str,
     settings: Settings,
     run_id: UUID | None = None,
+    system_prompt: str = SYSTEM_PROMPT,
 ) -> UUID:
     """Commit `RunStarted` and return. The loop has not called the model yet."""
 
@@ -115,7 +116,7 @@ def prepare_run(
                 "provider": settings.provider,
                 "model": settings.model,
                 "workspace": str(workspace),
-                "system": SYSTEM_PROMPT,
+                "system": system_prompt,
                 "budget": {
                     "max_dollars": str(settings.max_dollars),
                     "max_tokens": settings.max_tokens,

@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo on branch `m6-swebench` (Milestone 6 harness).
+Checked against the repo on branch `m9-release-prep` (release prep for 0.2.0).
 
 ### Done
 
@@ -104,7 +104,7 @@ Checked against the repo on branch `m6-swebench` (Milestone 6 harness).
 - Adapters in `src/conductor/models/`: `anthropic.py`, `openai_compat.py` (dialects `openai` and `compat`), `gemini.py` (native `generateContent`), and the fake. `--model PROVIDER:MODEL`; `openai_compat` takes `--base-url` or `CONDUCTOR_OPENAI_COMPAT_BASE_URL`. Keys only from env. Tool calls normalized to `schemas/tools/`.
 - Structured output (`--response-schema FILE`): each provider's native mechanism, then `jsonschema` validation with one repair (`models/structured.py`); a second failure is `RunFailed` with `error_type: structured_output`.
 - Retries (`models/retry.py`): backoff with full jitter on 429, 5xx, timeouts, and connection errors; `Retry-After` honored; `--retries` (default 3). `ModelResponded.attempts` and `repaired` are recorded (`schemas/events/model_responded.json`).
-- A worst-case budget check before every uncached call (`budget.py`): a call that could cross the dollar or token cap is refused with `BudgetExceeded`. Only Anthropic models have prices; others need `--price-in` and `--price-out` or the run refuses to start.
+- A worst-case budget check before every uncached call (`budget.py`): a call that could cross the dollar or token cap is refused with `BudgetExceeded`. Only Anthropic models have rows in the price table. For an ordinary `conductor run`, an OpenAI, Gemini, or OpenAI-compatible model needs `--price-in` and `--price-out` or the run refuses to start. `conductor swebench generate --provider gemini` sets the price to $0 (free tier) itself, and records a list-price equivalent from `GEMINI_LIST_PRICES` in `src/conductor/swebench/requests.py`.
 - Cache key covers provider, model, request, and, when set, the response schema and base URL. `--fallback` is a chain across providers.
 - `conductor mcp serve` (`src/conductor/mcp/server.py`, `tools.py`): `start_run`, `get_run`, `list_runs`, `cancel_run`, `resume_run` over stdio, through the API, with schemas in `schemas/mcp/`. `docs/mcp-server.md`.
 - Tests: adapter contracts against fixtures in `tests/fixtures/providers/` (`tests/test_router.py`), retries with a fake clock, repair, budget refusal, cache collisions, fallback across providers, `openai_compat` end to end against `python -m conductor.models.stub_server`, and the MCP server against a stub API (`tests/test_mcp_server.py`) and the real API (`tests/test_api_e2e.py`). Optional `live` tests skip without keys.
@@ -130,17 +130,18 @@ Checked against the repo on branch `m6-swebench` (Milestone 6 harness).
 
 - The pinned test split contains 20 seeded instances. Local generation writes one official predictions JSONL per seed. The x86 GitHub Actions workflow grades those instances using the pinned dataset and official harness.
 - The Gemini benchmark uses shared RPM and TPM buckets and a persistent Pacific-day request counter. A daily limit defers the job until reset. Haiku requests reserve spend before dispatch.
-- The single-request Gemini wiring smoke has a recorded prediction and grading report. Both full benchmark campaigns are pending.
+- The single-request Gemini wiring smoke has a recorded prediction and grading report.
+- Both full campaigns are complete and graded: `claude-haiku-5-5` and `gemini-3.1-flash-lite`, 20 instances x 3 seeds (`evals/swebench-lite-20.json`, rendered to `docs/benchmarks.md` with end reasons, caveats, and limitations). Campaign folders are `CAMPAIGN_DIRS` in `src/conductor/swebench/estimate.py`.
 
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
 - Provider request shapes are pinned by hand-written fixtures. The test suite and CI use fixtures. The Milestone 6 smoke made one local Gemini request; CI graded its saved patch.
-- No price rows for OpenAI or Gemini models: every such run needs `--price-in` and `--price-out`.
+- No price rows for OpenAI or Gemini models: an ordinary run on one needs `--price-in` and `--price-out`. Only the SWE-bench harness prices Gemini (at the free tier) itself.
 - The API has no authentication. It binds to localhost.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- Full SWE-bench benchmark scores are pending. No trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
+- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. No trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -153,6 +154,7 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 - Worker-kill chaos through the API: 20/20 seeded worker SIGKILLs resumed by a second worker, 2 attempts each, zero lost or duplicated steps (`evals/chaos-worker.json`, `CHAOS_MODE=worker CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh`).
 - Warm start, Apple M2 (8 cores, 8 GiB), macOS, Docker Desktop 29.10.1, docker runtime, n=50: no-op tool call cold p50 301.4 ms / p95 315.6 ms, warm pool p50 229.6 ms / p95 242.3 ms (`evals/warm-start.json`, `uv run conductor bench warm-start --n 50 --runtime docker`).
 - Load, same machine: 100/100 fake-provider runs through the API with 4 workers, 0 failed, 0 lost or duplicated steps, 68.16 runs/s, run latency p50 616.7 ms / p95 972.1 ms (`evals/load.json`, `uv run conductor bench load --runs 100 --workers 4`).
+- SWE-bench Lite, 20 pinned instances x 3 seeds, graded by the official harness: `claude-haiku-5-5` mean pass@1 53.3% (32/60), 95% CI [33.3%, 71.7%], $0.309561 total; `gemini-3.1-flash-lite` 5.0% (3/60), $0 on the free tier (`evals/swebench-lite-20.json`, `docs/benchmarks.md`, `uv run python scripts/swebench-results.py`).
 
 ### CI today
 
@@ -240,7 +242,7 @@ In order. One PR each. Each needs Vijay's merge.
 3. **Router**: done (PR #10). OpenAI, Anthropic, Gemini, OpenAI-compatible; structured output, retries, budgets, cache; MCP server mode.
 4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
-6. **SWE-bench Lite**: harness and Gemini wiring smoke done. Full Gemini and paid Haiku campaigns pending.
+6. **SWE-bench Lite**: done (PRs #13 to #17). Harness, Gemini wiring smoke, and both full campaigns graded; results in `docs/benchmarks.md`.
 7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.
 8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
 9. **Docs site, ADR cleanup, semver release, final resume numbers.**
@@ -255,7 +257,7 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 | Crash recovery | 0 lost steps across 20 worker kills (`evals/chaos-worker.json`) |
 | Warm start | p50 229.6 ms with the warm pool vs 301.4 ms cold, no-op tool call, Apple M2 + Docker Desktop (`evals/warm-start.json`) |
 | Concurrency | 100 runs, 4 workers, 0 lost steps, 68.16 runs/s on an Apple M2 laptop (`evals/load.json`); cloud INSTANCE_TYPE node not measured |
-| Agent quality | SWE-bench Lite pass@1 with 95% CI, 3+ seeds |
+| Agent quality | SWE-bench Lite (20 instances, 3 seeds): `claude-haiku-5-5` 53.3% [33.3%, 71.7%], `gemini-3.1-flash-lite` 5.0% (`evals/swebench-lite-20.json`) |
 | RL gain | held-out A% to B% with CI |
 
 ## 7. Standing rules (non-negotiable)

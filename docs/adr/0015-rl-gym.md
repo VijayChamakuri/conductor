@@ -12,11 +12,20 @@ The blueprint's last stage is "learn": post-train a small open model on Conducto
 
 **Single-turn episodes now, multi-turn later.** An episode is one prompt (a buggy function and an instruction) and one completion (the fixed function). That matches what GRPO in TRL optimizes directly: a group of completions for the same prompt, ranked by a scalar reward. A multi-turn agent episode (tool calls, observations, then an answer) needs credit assignment across turns, masking of tool output in the loss, and a rollout function that drives Conductor's loop. All of that is worth building only once single-turn training shows the reward is learnable and the pipeline is sound. Episodes are still recorded as ordinary Conductor runs, so the event-log format will not change when episodes grow turns.
 
-**A generated task family.** `conductor.rl.gym` generates small single-file Python functions, each with a documented intent and one planted bug, from twelve families with seeded parameters (names, constants, thresholds).
+**A generated task family.** `conductor.rl.gym` generates small single-file Python functions, each with a documented intent and one planted bug, from twelve families with seeded parameters (names, constants, thresholds). Each family has 2-3 distinct bug variants (an off-by-one, a wrong operator, a missing edge case, swapped bounds, and so on), so the model cannot learn one fixed patch per family. A task is distinct by (family, bug variant, parameters).
 
 - **Why generated:** every task's ground truth is computed, not labeled. Generation checks that the reference passes and the bug fails. The supply is unlimited, and nothing depends on a third-party dataset's license or on contamination of a model's pretraining data.
-- **The split:** 200 train and 50 held-out, distinct by (family, parameters), from seed 7. It is committed under `evals/rl/` and checked in CI against the seed.
-- **Held-out isolation:** held-out tasks reach training through no code path. `training_tasks()` refuses a split that contains one, `train` refuses non-train tasks, `evaluate` refuses non-held-out tasks, and tests enforce all three.
+- **Three splits**, from seed 7, committed under `evals/rl/` and checked in CI against the seed (`conductor rl gym --check`):
+
+  | split | tasks | families |
+  | --- | --- | --- |
+  | `train` | 200 | the 9 seen families |
+  | `heldout` | 50 | the same 9, stratified by family and bug variant (5 or 6 per family, every variant present) |
+  | `heldout_unseen` | 30 | `palindrome`, `index_of_max`, `long_words`, 10 each, never in training |
+
+  No task id or buggy source is in two splits. `heldout` measures generalization to new parameters of bugs the model has seen; `heldout_unseen` measures transfer to kinds of code it has never trained on. A gain on `heldout` alone could be memorized patches; only `heldout_unseen` can show the model learned to fix code.
+- **Why those three unseen families:** each has enough distinct tasks for a 10-task set (18, 24, and 18 distinct (bug variant, parameters) tasks), and each exercises a different kind of code from the others and from the seen families: string normalization and comparison (`palindrome`), an argmax with tie and empty-input rules (`index_of_max`), and word filtering by length (`long_words`). The larger families (`clamp`, `count_above`, `mean_or`, and the rest) stay in training, where volume matters. `count_vowels` has only 14 distinct tasks, too few for 10 unseen tasks plus margin, so it stays seen.
+- **Held-out isolation:** held-out tasks reach training through no code path. `training_tasks()` refuses any task whose id or buggy source is in a held-out split and any task from an unseen family, `train` refuses non-train tasks, `evaluate` refuses non-held-out tasks and a mix of held-out sets, and tests enforce all of it.
 - **The cost:** families with larger parameter spaces (clamp) are over-represented, and the tasks are far easier than real repositories. This is a gym for proving the loop, not a benchmark. SWE-bench Lite (ADR 0010, `docs/benchmarks.md`) stays the quality measure.
 
 **A verifiable reward, enforced on the host.** The reward is correctness plus format:
@@ -41,9 +50,9 @@ The answer runs in the existing sandbox (ADR 0013): Docker by default, no networ
 
 **Evaluation.**
 
-- `conductor rl eval` samples k completions per held-out task for the base model and for base + adapter.
+- `conductor rl eval --split heldout|heldout_unseen|both` (default `both`) samples k completions per held-out task for the base model and for base + adapter.
 - A task's pass@1 is the fraction of its samples that pass.
-- The comparison is the existing paired bootstrap (`conductor.eval.bootstrap`), resampling tasks with both variants' scores together.
+- Each held-out set is scored separately, with its own comparison: the existing paired bootstrap (`conductor.eval.bootstrap`), resampling tasks with both variants' scores together, 10,000 resamples, seed 1. The results JSON (`conductor.rl.eval/v2`) has one entry per set under `sets`. The sets are never pooled: a pooled number would let easy seen-family gains hide a flat unseen result.
 - The same command evaluates a vLLM-served adapter through `openai_compat`.
 
 **Recommended base model for M7b: `Qwen/Qwen2.5-Coder-1.5B-Instruct`.**
@@ -56,9 +65,9 @@ The answer runs in the existing sandbox (ADR 0013): Docker by default, no networ
 
 ## Measured in 7a
 
-`evals/rl/smoke-m2.json`, from `conductor rl smoke --sandbox docker` on an Apple M2 (MPS) at commit `f56e725`. A 2-layer random model completed 2 GRPO steps (2 completions each, 24 new tokens) in 1.385 s, which is 86.662 steps/min. It evaluated 5 held-out tasks for base and adapter and exported 24 episodes.
+`evals/rl/smoke-m2.json`, from `conductor rl smoke --sandbox docker` on an Apple M2 (MPS) at commit `01b9c9d`. A 2-layer random model completed 2 GRPO steps (2 completions each, 24 new tokens) in 2.677 s, which is 44.826 steps/min. It evaluated 5 `heldout` and 5 `heldout_unseen` tasks for base and adapter, each set separately, and exported 44 episodes.
 
-The random model's answers never parse, so no answer reached the sandbox. That number is the pipeline's overhead floor and says nothing about a 1.5B model's speed on a GPU, or about learning. The M7b script measures the real steps/min, and the GPU time follows from it: hours = steps / (steps per minute) / 60.
+The random model's answers never parse, so no answer reached the sandbox. That number is the pipeline's overhead floor and says nothing about a 1.5B model's speed on a GPU, or about learning. The M7b script measures the real numbers before any long run: by default it is a pilot (`RL_PILOT_STEPS`, default 10) that trains that many steps with the real config, records model time and sandbox scoring time separately, prints steps/min and scoring seconds per completion, projects wall hours for the full config's steps plus both held-out eval sets, and stops. Only `RL_PILOT_STEPS=0` runs the full training and a single eval of both sets.
 
 ## Consequences
 

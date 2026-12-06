@@ -27,7 +27,8 @@ from decimal import Decimal
 
 # Providers whose Day 1 path is free. Dollar accounting stays at zero so the
 # dollar cap does not block a local Ollama run. See the module docstring.
-ZERO_COST_PROVIDERS: frozenset[str] = frozenset({"fake", "ollama", "groq"})
+# "hf" is a local transformers model in an RL episode (ADR 0015): no API bill.
+ZERO_COST_PROVIDERS: frozenset[str] = frozenset({"fake", "ollama", "groq", "hf"})
 
 _MILLION = Decimal(1_000_000)
 _QUANTUM = Decimal("0.00000001")

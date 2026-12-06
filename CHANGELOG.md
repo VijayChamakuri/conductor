@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- RL gym pipeline (milestone 7a, ADR 0015, `docs/rl.md`): a seeded code-fix task gym with a committed 200/50 train/held-out split, a sandboxed verifiable reward, episodes recorded as runs with rewards in `rl_rewards` (migration 006), idempotent Parquet export, a GRPO + LoRA trainer, held-out eval with a paired bootstrap, the vLLM serving path through `openai_compat`, `conductor rl gym|train|eval|export|smoke`, the optional `rl` extra, `scripts/rl-gpu-run.sh` (not run), and a CPU `rl-smoke` CI job. No learning result yet.
+
 ## [0.2.0] - 2026-12-06
 
 Second release candidate. The version in `pyproject.toml`, `src/conductor/__init__.py`, `api/package.json`, and `viewer/package.json` is `0.2.0`. This changelog does not create a git tag. If the tag is applied on a later day, change the date above to that day.

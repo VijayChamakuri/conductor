@@ -1,0 +1,56 @@
+{
+  "schema": "conductor.rl.smoke/v1",
+  "note": "Tiny random model: proves the pipeline runs; shows no learning.",
+  "train": {
+    "schema": "conductor.rl.train/v1",
+    "created_at": "2026-12-06T10:15:12.564745+00:00",
+    "git_sha": "f56e7253a7423f056a9a395814f6d294b37f09bf",
+    "device": "mps",
+    "config": {
+      "model_id": "rl-runs/smoke/tiny-model",
+      "group_size": 2,
+      "prompts_per_step": 1,
+      "steps": 2,
+      "learning_rate": 0.0001,
+      "lora_rank": 4,
+      "lora_alpha": 8,
+      "lora_dropout": 0.0,
+      "max_new_tokens": 24,
+      "temperature": 1.0,
+      "beta": 0.0,
+      "seed": 1
+    },
+    "train_tasks": 200,
+    "steps": 2,
+    "train_seconds": 1.385,
+    "steps_per_minute": 86.662,
+    "completions_per_step": 2,
+    "reward_by_step": [
+      {
+        "step": 1,
+        "reward": 0.0
+      },
+      {
+        "step": 2,
+        "reward": 0.0
+      }
+    ],
+    "adapter_dir": "rl-runs/smoke/run/adapter"
+  },
+  "eval_json": "rl-runs/smoke/eval.json",
+  "heldout_tasks": 5,
+  "parquet": "rl-runs/smoke/episodes.parquet",
+  "episodes_exported": 24,
+  "command": "conductor rl smoke --sandbox docker",
+  "machine": {
+    "os": "macOS-27.3-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_model": "Apple M2",
+    "cores": 8,
+    "ram_bytes": 8589934592,
+    "docker_server": "29.10.1 linux/arm64",
+    "docker_ncpu": 8,
+    "docker_mem_bytes": 4106534912,
+    "python": "3.12.15"
+  }
+}

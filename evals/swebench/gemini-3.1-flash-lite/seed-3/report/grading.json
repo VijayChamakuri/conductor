@@ -1,0 +1,27 @@
+{
+  "harness_version": "4.1.0",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "instance_ids": [
+    "astropy__astropy-14182",
+    "django__django-11179",
+    "django__django-12284",
+    "django__django-13158",
+    "django__django-13660",
+    "django__django-14017",
+    "django__django-16910",
+    "matplotlib__matplotlib-23987",
+    "matplotlib__matplotlib-25311",
+    "scikit-learn__scikit-learn-13497",
+    "scikit-learn__scikit-learn-14894",
+    "sympy__sympy-12419",
+    "sympy__sympy-12481",
+    "sympy__sympy-13915",
+    "sympy__sympy-15011",
+    "sympy__sympy-15609",
+    "sympy__sympy-22840"
+  ],
+  "predictions_sha256": "f8637fc25a648e4891899e18eda9d7d7d696aa42b223f00ce7e1d84a45a4dcba",
+  "model": "gemini-3.1-flash-lite"
+}

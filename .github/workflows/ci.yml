@@ -25,8 +25,8 @@ jobs:
       DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
       CONDUCTOR_PROVIDER: fake
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -55,8 +55,8 @@ jobs:
   viewer:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -79,7 +79,7 @@ jobs:
   observe-config:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Validate OpenTelemetry Collector
         run: docker compose --profile observe run --rm --no-deps otel-collector validate --config=/etc/otelcol-contrib/conductor.yml
       - name: Validate Prometheus
@@ -111,8 +111,8 @@ jobs:
       CONDUCTOR_MODEL: fake-model
       CONDUCTOR_API_URL: http://127.0.0.1:8787
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"
           cache: npm
@@ -132,7 +132,7 @@ jobs:
       - name: Build API
         working-directory: api
         run: npm run build
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
       - name: Install Python dependencies
@@ -168,7 +168,7 @@ jobs:
       CONDUCTOR_PROVIDER: fake
       CONDUCTOR_MODEL: fake-model
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install runsc from the official gVisor apt repository
         run: |
           set -euo pipefail
@@ -199,7 +199,7 @@ jobs:
           done
           docker logs conductor-postgres
           exit 1
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
       - name: Install dependencies
@@ -214,7 +214,7 @@ jobs:
         run: uv run conductor bench warm-start --n 20 --runtime gvisor --output results/warm-start-gvisor.json
       - name: Upload the gVisor warm-start JSON
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: warm-start-gvisor
           path: results/warm-start-gvisor.json
@@ -244,8 +244,8 @@ jobs:
       CONDUCTOR_PROVIDER: fake
       CONDUCTOR_MODEL: fake-model
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
         with:
           python-version: "3.12"
       # setup-uv with python-version already created and activated .venv.
@@ -261,7 +261,7 @@ jobs:
         run: .venv/bin/conductor rl smoke --sandbox docker --device cpu --workdir rl-runs/smoke
       - name: Upload the smoke result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: rl-smoke
           path: |

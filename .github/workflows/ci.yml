@@ -248,10 +248,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
+      # setup-uv with python-version already created and activated .venv.
       - name: Install the rl extra with CPU-only torch
-        run: |
-          uv venv --python 3.12
-          uv pip install --torch-backend cpu -e ".[rl]" pytest hypothesis
+        run: uv pip install --torch-backend cpu -e ".[rl]" pytest hypothesis
       - name: Build sandbox image
         run: docker build -t conductor-sandbox:local docker
       - name: Gym files match the pinned seed

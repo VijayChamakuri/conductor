@@ -3,8 +3,8 @@
 `build_tiny_model` writes a 2-layer Llama with random weights and a
 byte-level BPE tokenizer trained on the gym's own text, so nothing is
 downloaded. `run_smoke` then trains with GRPO + LoRA for `configs/rl/smoke.toml`
-steps, saves the adapter, evaluates base and base + adapter on 5 held-out
-tasks, and exports the recorded episodes to Parquet.
+steps, saves the adapter, evaluates base and base + adapter on 5 tasks
+from each held-out set (seen and unseen families), and exports the recorded episodes to Parquet.
 
 A random model's answers are noise. This proves the pipeline runs end to
 end; it says nothing about learning.
@@ -19,9 +19,9 @@ from typing import Any
 
 from conductor.config import Settings
 from conductor.rl import export as export_mod
-from conductor.rl.evaluate import evaluate
+from conductor.rl.evaluate import evaluate_splits
 from conductor.rl.evaluate import write as write_eval
-from conductor.rl.gym import load_split, training_tasks
+from conductor.rl.gym import HELDOUT_SPLITS, load_split, training_tasks
 from conductor.rl.policy import HFPolicy
 from conductor.rl.train import load_config, train
 from conductor.store import Store
@@ -87,7 +87,7 @@ def run_smoke(
             f"trained {trained['steps']} steps on {trained['device']} in "
             f"{trained['train_seconds']} s ({trained['steps_per_minute']} steps/min)"
         )
-    heldout = load_split("heldout")[:SMOKE_HELDOUT]
+    sets = {split: load_split(split)[:SMOKE_HELDOUT] for split in HELDOUT_SPLITS}
     variants = {
         "base": HFPolicy(str(model_dir), device=device, max_new_tokens=config.max_new_tokens),
         "adapter": HFPolicy(
@@ -97,8 +97,8 @@ def run_smoke(
             max_new_tokens=config.max_new_tokens,
         ),
     }
-    evaluated = evaluate(
-        heldout,
+    evaluated = evaluate_splits(
+        sets,
         variants,  # type: ignore[arg-type]
         executor,
         k=2,
@@ -116,7 +116,7 @@ def run_smoke(
         "note": "Tiny random model: proves the pipeline runs; shows no learning.",
         "train": trained,
         "eval_json": str(eval_path),
-        "heldout_tasks": len(heldout),
+        "heldout_tasks": {split: len(tasks) for split, tasks in sets.items()},
         "parquet": str(exported[0]) if exported else None,
         "episodes_exported": exported[1] if exported else 0,
     }

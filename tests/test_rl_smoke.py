@@ -31,15 +31,18 @@ def test_smoke_trains_saves_evaluates_and_exports(
     assert (adapter / "adapter_config.json").is_file()
     assert any(adapter.glob("adapter_model.*"))
     evaluated = json.loads(Path(summary["eval_json"]).read_text())
-    assert evaluated["tasks"] == SMOKE_HELDOUT == 5
-    assert set(evaluated["variants"]) == {"base", "adapter"}
-    assert "adapter_minus_base" in evaluated
+    assert set(evaluated["sets"]) == {"heldout", "heldout_unseen"}
+    for scored in evaluated["sets"].values():
+        assert scored["tasks"] == SMOKE_HELDOUT == 5
+        assert set(scored["variants"]) == {"base", "adapter"}
+        assert "adapter_minus_base" in scored
+    assert train["scored_completions"] == train["completions_per_step"] * train["steps"]
     table = pq.read_table(summary["parquet"])
     phases = table.column("phase").to_pylist()
-    completions = train["completions_per_step"] * train["steps"]
-    assert phases.count("train") == completions
-    assert phases.count("eval") == 5 * 2 * evaluated["k"]
-    assert set(table.column("split").to_pylist()) == {"train", "heldout"}
-    trained_tasks = {row["task_id"] for row in table.to_pylist() if row["phase"] == "train"}
-    heldout_tasks = {row["task_id"] for row in table.to_pylist() if row["phase"] == "eval"}
-    assert trained_tasks.isdisjoint(heldout_tasks)
+    assert phases.count("train") == train["completions_per_step"] * train["steps"]
+    assert phases.count("eval") == 2 * 5 * 2 * evaluated["k"]
+    assert set(table.column("split").to_pylist()) == {"train", "heldout", "heldout_unseen"}
+    rows = table.to_pylist()
+    trained = {row["task_id"] for row in rows if row["phase"] == "train"}
+    evaluated_ids = {row["task_id"] for row in rows if row["phase"] == "eval"}
+    assert trained.isdisjoint(evaluated_ids)

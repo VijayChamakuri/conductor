@@ -32,6 +32,7 @@ from conductor.store import Store
 from conductor.tools.executor import LocalExecutor
 
 HELDOUT = load_split("heldout")[:4]
+UNSEEN = load_split("heldout_unseen")[:3]
 LOCAL = LocalExecutor()
 
 
@@ -48,7 +49,7 @@ class Scripted:
         self.answer = answer
 
     def generate(self, prompt: str, samples: int, seed: int) -> list[Completion]:
-        task = next(t for t in HELDOUT if t.prompt == prompt)
+        task = next(t for t in HELDOUT + UNSEEN if t.prompt == prompt)
         code = task.reference_source if self.answer == "fix" else task.buggy_source
         return [Completion(fenced(code), 40, 20) for _ in range(samples)]
 
@@ -106,6 +107,7 @@ def test_heldout_eval_and_paired_bootstrap(store: Store, settings: Settings) -> 
     assert adapter["solved_samples"] == adapter["samples"] == 8
     delta = document["adapter_minus_base"]
     assert delta["mean"] == 1.0 and delta["ci_95"] == [1.0, 1.0] and delta["unit"] == "task"
+    assert (delta["resamples"], delta["seed"]) == (10_000, 1)
     with store._connection() as conn:
         counted = conn.execute(
             "SELECT count(*) AS n FROM rl_rewards WHERE phase = 'eval'"
@@ -113,11 +115,32 @@ def test_heldout_eval_and_paired_bootstrap(store: Store, settings: Settings) -> 
     assert counted is not None and counted["n"] == 16
 
 
-def test_eval_refuses_training_tasks() -> None:
+def test_eval_refuses_training_tasks_and_mixed_sets() -> None:
+    policy = {"base": Scripted("x", "fix")}
     with pytest.raises(ValueError, match="held-out tasks only"):
-        evaluate(
-            load_split("train")[:1], {"base": Scripted("x", "fix")}, LOCAL, k=1, seed=1, git_sha="x"
-        )  # type: ignore[dict-item]
+        evaluate(load_split("train")[:1], policy, LOCAL, k=1, seed=1, git_sha="x")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="one held-out set at a time"):
+        evaluate(HELDOUT[:1] + UNSEEN[:1], policy, LOCAL, k=1, seed=1, git_sha="x")  # type: ignore[arg-type]
+
+
+def test_seen_and_unseen_sets_are_scored_and_reported_separately() -> None:
+    from conductor.rl.evaluate import evaluate_splits
+
+    document = evaluate_splits(
+        {"heldout": HELDOUT, "heldout_unseen": UNSEEN},
+        {"base": Scripted("tiny", "bug"), "adapter": Scripted("tiny", "fix", adapter="a")},  # type: ignore[dict-item]
+        LOCAL,
+        k=1,
+        seed=1,
+        git_sha="abc123",
+    )
+    assert set(document["sets"]) == {"heldout", "heldout_unseen"}
+    assert "variants" not in document and "adapter_minus_base" not in document
+    seen, unseen = document["sets"]["heldout"], document["sets"]["heldout_unseen"]
+    assert (seen["split"], seen["tasks"]) == ("heldout", 4)
+    assert (unseen["split"], unseen["tasks"]) == ("heldout_unseen", 3)
+    assert set(unseen["variants"]["adapter"]["per_task"]) == {t.id for t in UNSEEN}
+    assert "adapter_minus_base" in seen and "adapter_minus_base" in unseen
 
 
 @pytest.fixture
@@ -125,14 +148,14 @@ def vllm_stub() -> Iterator[tuple[str, list[dict[str, Any]]]]:
     """Speaks the OpenAI chat API like `vllm serve --enable-lora` would."""
 
     seen: list[dict[str, Any]] = []
-    by_name = {task.entry_point: task for task in HELDOUT}
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
             body = json.loads(self.rfile.read(int(self.headers["content-length"])))
             seen.append(body)
             prompt = body["messages"][-1]["content"]
-            task = next(t for name, t in by_name.items() if f"def {name}(" in prompt)
+            # Several tasks share a function name; the buggy source is unique.
+            task = next(t for t in HELDOUT if t.buggy_source in prompt)
             code = task.reference_source if body["model"] == "conductor-rl" else task.buggy_source
             payload = {
                 "model": body["model"],
@@ -206,12 +229,18 @@ def test_training_refuses_heldout_tasks(tmp_path: Path) -> None:
         train(config, LOCAL, tmp_path, git_sha="x", tasks=load_split("heldout")[:1])
 
 
-def test_the_gpu_script_parses_and_reports_throughput() -> None:
+def test_the_gpu_script_pilots_by_default_and_evaluates_once() -> None:
     import subprocess
 
     script = Path(__file__).resolve().parents[1] / "scripts" / "rl-gpu-run.sh"
     assert subprocess.run(["bash", "-n", str(script)], check=False).returncode == 0
     text = script.read_text()
-    for step in ("uv sync --all-groups --extra rl", "rl eval", "rl train", "rl export"):
-        assert step in text
-    assert "steps/min" in text
+    assert 'RL_PILOT_STEPS="${RL_PILOT_STEPS:-10}"' in text
+    assert "steps/min" in text and "s/completion" in text and "projected wall time" in text
+    assert "uv sync --all-groups --extra rl" in text and "rl export" in text
+    # One eval call, with the adapter, over both sets: no separate base-only eval.
+    evals = [line for line in text.splitlines() if "conductor rl eval" in line]
+    assert len(evals) == 1 and "--adapter" in evals[0]
+    assert "--split both" in text
+    # The pilot exits before the full run.
+    assert text.index("exit 0") < text.index('--output-dir "$RL_OUT/train"')

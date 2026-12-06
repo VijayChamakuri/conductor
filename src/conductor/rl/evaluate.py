@@ -1,10 +1,16 @@
 """Held-out pass@1 for the base model and base + adapter (ADR 0015).
 
-Each held-out task gets k samples per variant. A task's pass@1 is the
-fraction of its samples whose answer passes every hidden test (correctness
-only; the format reward does not count). The comparison is the existing
-paired bootstrap (`conductor.eval.bootstrap`), which resamples tasks with
-both variants' scores together. Only held-out tasks are ever scored here.
+There are two held-out sets: `heldout` (families the model trained on, new
+parameters) and `heldout_unseen` (families it never saw). Each is scored on
+its own and gets its own comparison; the two are never pooled into one
+number, because they answer different questions.
+
+Each task gets k samples per variant. A task's pass@1 is the fraction of
+its samples whose answer passes every hidden test (correctness only; the
+format reward does not count). The comparison is the existing paired
+bootstrap (`conductor.eval.bootstrap`), which resamples tasks with both
+variants' scores together: 10,000 resamples, seed 1, the project standard
+(the SWE-bench results use the same). Only held-out tasks are scored here.
 """
 
 from __future__ import annotations
@@ -17,16 +23,16 @@ from typing import Any
 
 from conductor.config import Settings
 from conductor.eval.bootstrap import paired_bootstrap
-from conductor.rl.gym import Task
+from conductor.rl.gym import HELDOUT_SPLITS, Task
 from conductor.rl.policy import Policy
 from conductor.rl.record import Episode, record
 from conductor.rl.reward import score
 from conductor.store import Store
 from conductor.tools.executor import ToolExecutor
 
-SCHEMA = "conductor.rl.eval/v1"
-BOOTSTRAP_RESAMPLES = 2000
-BOOTSTRAP_SEED = 0
+SCHEMA = "conductor.rl.eval/v2"
+BOOTSTRAP_RESAMPLES = 10_000
+BOOTSTRAP_SEED = 1
 
 
 def evaluate(
@@ -41,8 +47,9 @@ def evaluate(
     settings: Settings | None = None,
     say: Any = None,
 ) -> dict[str, Any]:
-    if any(task.split != "heldout" for task in tasks):
-        raise ValueError("rl eval scores held-out tasks only")
+    splits = {task.split for task in tasks}
+    if not tasks or not splits <= set(HELDOUT_SPLITS) or len(splits) != 1:
+        raise ValueError("rl eval scores held-out tasks only, one held-out set at a time")
     if k < 1:
         raise ValueError("k must be >= 1")
     results: dict[str, Any] = {}
@@ -93,7 +100,7 @@ def evaluate(
         "schema": SCHEMA,
         "created_at": datetime.now(UTC).isoformat(),
         "git_sha": git_sha,
-        "split": "heldout",
+        "split": next(iter(splits)),
         "tasks": len(tasks),
         "k": k,
         "seed": seed,
@@ -121,3 +128,27 @@ def write(document: dict[str, Any], path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     return path
+
+
+def evaluate_splits(
+    sets: dict[str, list[Task]],
+    variants: dict[str, Policy],
+    executor: ToolExecutor,
+    **kwargs: Any,
+) -> dict[str, Any]:
+    """Score each held-out set separately. The result never pools them."""
+
+    scored = {split: evaluate(tasks, variants, executor, **kwargs) for split, tasks in sets.items()}
+    first = next(iter(scored.values()))
+    return {
+        "schema": SCHEMA,
+        "created_at": first["created_at"],
+        "git_sha": first["git_sha"],
+        "k": first["k"],
+        "seed": first["seed"],
+        "note": (
+            "heldout = trained families with new parameters; heldout_unseen = families "
+            "never trained on. Reported separately; never pooled."
+        ),
+        "sets": scored,
+    }

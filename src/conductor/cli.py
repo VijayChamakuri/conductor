@@ -699,13 +699,10 @@ def rl_gym(
     from conductor.rl import gym
 
     if check:
-        expected = gym.generate()
-        for split, tasks in expected.items():
-            path = gym.GYM_DIR / f"{split}.jsonl"
-            text = "".join(task.to_json() + "\n" for task in tasks)
-            if not path.is_file() or path.read_text(encoding="utf-8") != text:
-                raise _fail(f"{path} does not match seed {gym.GYM_SEED}")
-        typer.echo(f"evals/rl matches seed {gym.GYM_SEED}")
+        problems = gym.drift()
+        if problems:
+            raise _fail(f"{', '.join(problems)} do not match seed {gym.GYM_SEED}")
+        typer.echo(f"evals/rl/{{{','.join(gym.SPLITS)}}}.jsonl match seed {gym.GYM_SEED}")
         return
     for path in gym.write():
         typer.echo(f"wrote {path}")
@@ -769,8 +766,15 @@ def rl_eval(
         str | None, typer.Option("--base-url", help="openai_compat endpoint, e.g. vLLM.")
     ] = None,
     k: Annotated[int, typer.Option("--k", help="Samples per task.")] = 4,
+    split: Annotated[
+        str,
+        typer.Option(
+            "--split",
+            help="heldout (trained families), heldout_unseen (new families), or both.",
+        ),
+    ] = "both",
     limit: Annotated[
-        int | None, typer.Option("--limit", help="First N held-out tasks (default all 50).")
+        int | None, typer.Option("--limit", help="First N tasks of each set (default all).")
     ] = None,
     max_new_tokens: Annotated[int, typer.Option("--max-new-tokens")] = 256,
     temperature: Annotated[float, typer.Option("--temperature")] = 0.8,
@@ -787,12 +791,15 @@ def rl_eval(
     from datetime import UTC, datetime
 
     from conductor.bench import git_sha
-    from conductor.rl.evaluate import evaluate, write
-    from conductor.rl.gym import load_split
+    from conductor.rl.evaluate import evaluate_splits, write
+    from conductor.rl.gym import HELDOUT_SPLITS, load_split
     from conductor.rl.policy import HFPolicy, Policy, RouterPolicy
 
     settings = _settings()
-    tasks = load_split("heldout")[:limit] if limit else load_split("heldout")
+    if split not in {*HELDOUT_SPLITS, "both"}:
+        raise _fail("--split must be heldout, heldout_unseen, or both")
+    chosen = HELDOUT_SPLITS if split == "both" else (split,)
+    sets = {name: load_split(name)[:limit] if limit else load_split(name) for name in chosen}
     variants: dict[str, Policy] = {}
     if provider == "hf":
         variants["base"] = HFPolicy(
@@ -828,8 +835,8 @@ def rl_eval(
             )
     else:
         raise _fail("--provider must be hf or openai_compat")
-    document = evaluate(
-        tasks,
+    document = evaluate_splits(
+        sets,
         variants,
         _rl_executor(sandbox, settings),
         k=k,
@@ -841,12 +848,18 @@ def rl_eval(
     )
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = write(document, output or Path("results") / f"rl-eval-{stamp}.json")
-    for label, variant in document["variants"].items():
-        typer.echo(f"{label} pass@1 {variant['pass_at_1']:.3f} over {len(tasks)} tasks, k={k}")
-    if "adapter_minus_base" in document:
-        delta = document["adapter_minus_base"]
-        low, high = delta["ci_95"]
-        typer.echo(f"adapter - base {delta['mean']:+.3f} (95% CI {low:+.3f}, {high:+.3f})")
+    for name, scored in document["sets"].items():
+        for label, variant in scored["variants"].items():
+            typer.echo(
+                f"{name} {label} pass@1 {variant['pass_at_1']:.3f} "
+                f"over {scored['tasks']} tasks, k={k}"
+            )
+        if "adapter_minus_base" in scored:
+            delta = scored["adapter_minus_base"]
+            low, high = delta["ci_95"]
+            typer.echo(
+                f"{name} adapter - base {delta['mean']:+.3f} (95% CI {low:+.3f}, {high:+.3f})"
+            )
     typer.echo(f"json: {path}")
 
 
@@ -907,7 +920,9 @@ def rl_smoke(
         f"{train['steps_per_minute']} steps/min, adapter {train['adapter_dir']}"
     )
     typer.echo(
-        f"smoke: eval on {summary['heldout_tasks']} held-out tasks -> {summary['eval_json']}"
+        "smoke: eval on "
+        + ", ".join(f"{n} {split}" for split, n in summary["heldout_tasks"].items())
+        + f" tasks -> {summary['eval_json']}"
     )
     typer.echo(f"smoke: {summary['episodes_exported']} episodes -> {summary['parquet']}")
     typer.echo("smoke: ok (tiny random model; this shows the pipeline runs, not learning)")

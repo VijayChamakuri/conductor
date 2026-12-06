@@ -89,6 +89,8 @@ def train(
         [{"prompt": format_prompt(tokenizer, task.prompt), "task_id": task.id} for task in tasks]
     )
     step = {"n": 0}
+    # Sandbox scoring, timed apart from model work so a pilot can project both.
+    scoring = {"seconds": 0.0, "completions": 0}
 
     def reward_fn(
         prompts: list[str], completions: list[str], task_id: list[str], **_: Any
@@ -96,7 +98,10 @@ def train(
         totals = []
         for completion, ident in zip(completions, task_id, strict=True):
             task = by_id[ident]
+            began = time.perf_counter()
             reward = score(task, completion, executor)
+            scoring["seconds"] += time.perf_counter() - began
+            scoring["completions"] += 1
             totals.append(reward.total)
             if store is not None and settings is not None:
                 record(
@@ -178,6 +183,15 @@ def train(
         "train_seconds": round(seconds, 3),
         "steps_per_minute": round(steps_done / (seconds / 60), 3) if seconds > 0 else None,
         "completions_per_step": config.prompts_per_step * config.group_size,
+        # train_seconds = model_seconds (generation, loss, optimizer) + scoring_seconds.
+        "scoring_seconds": round(scoring["seconds"], 3),
+        "model_seconds": round(seconds - scoring["seconds"], 3),
+        "scored_completions": scoring["completions"],
+        "scoring_seconds_per_completion": (
+            round(scoring["seconds"] / scoring["completions"], 4)
+            if scoring["completions"]
+            else None
+        ),
         "reward_by_step": history,
         "adapter_dir": str(adapter_dir),
     }

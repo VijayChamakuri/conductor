@@ -91,6 +91,16 @@ def test_episodes_are_runs_and_export_is_an_idempotent_snapshot(
     assert {row["run_id"] for row in rows} == {str(run_id) for run_id in run_ids}
 
 
+def test_a_completion_with_a_nul_byte_is_recorded(store: Store, settings: Settings) -> None:
+    task = HELDOUT[0]
+    completion = "\ufffd 6\x00 et"
+    reward = score(task, completion, LOCAL)
+    episode = Episode(task, completion, 40, 3, "hf", "tiny", None, "train", "step-1")
+    events = store.load_events(record(store, settings, episode, reward, "abc123"))
+    assert events[2].payload["content"] == "\ufffd 6\ufffd et"
+    assert events[3].payload["answer"] == "\ufffd 6\ufffd et"
+
+
 def test_heldout_eval_and_paired_bootstrap(store: Store, settings: Settings) -> None:
     document = evaluate(
         HELDOUT,

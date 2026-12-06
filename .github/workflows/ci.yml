@@ -219,3 +219,54 @@ jobs:
           name: warm-start-gvisor
           path: results/warm-start-gvisor.json
           if-no-files-found: ignore
+
+  # The RL gym (ADR 0015) with CPU-only torch: a tiny random model through
+  # GRPO + LoRA, held-out eval, and Parquet export. Proves the pipeline runs;
+  # a random model shows no learning.
+  rl-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: conductor
+          POSTGRES_PASSWORD: conductor
+          POSTGRES_DB: conductor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U conductor -d conductor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://conductor:conductor@localhost:5432/conductor
+      CONDUCTOR_PROVIDER: fake
+      CONDUCTOR_MODEL: fake-model
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install the rl extra with CPU-only torch
+        run: |
+          uv venv --python 3.12
+          uv pip install --torch-backend cpu -e ".[rl]" pytest hypothesis
+      - name: Build sandbox image
+        run: docker build -t conductor-sandbox:local docker
+      - name: Gym files match the pinned seed
+        run: .venv/bin/conductor rl gym --check
+      - name: RL tests (gym, reward, export, eval, routing, smoke)
+        run: .venv/bin/python -m pytest -m "not live" -v tests/test_rl_gym.py tests/test_rl_reward.py tests/test_rl_pipeline.py tests/test_rl_smoke.py
+      - name: Smoke through the CLI with the Docker sandbox
+        run: .venv/bin/conductor rl smoke --sandbox docker --device cpu --workdir rl-runs/smoke
+      - name: Upload the smoke result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rl-smoke
+          path: |
+            rl-runs/smoke/smoke.json
+            rl-runs/smoke/eval.json
+            rl-runs/smoke/run/train.json
+          if-no-files-found: ignore

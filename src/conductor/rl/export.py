@@ -7,7 +7,7 @@ event, and `rl_rewards`:
 | ----------------- | --------- | --------------------------------------------------- |
 | run_id            | string    | the episode's run (`conductor show RUN_ID`)         |
 | task_id           | string    | gym task id (evals/rl/*.jsonl)                      |
-| split             | string    | train or heldout                                    |
+| split             | string    | train, heldout, or heldout_unseen                   |
 | phase             | string    | train (a GRPO rollout) or eval                      |
 | label             | string    | base, adapter, or the training step                 |
 | prompt            | string    | the task prompt the model saw                       |

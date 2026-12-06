@@ -20,6 +20,16 @@ dependencies = [
 
 [project.optional-dependencies]
 swebench = ["pyarrow>=23"]
+# RL gym (ADR 0015). Heavy, so the core install never pulls it in.
+rl = [
+    "accelerate>=1.16",
+    "datasets>=5.2",
+    "peft>=0.22",
+    "pyarrow>=23",
+    "torch>=2.15",
+    "transformers>=5.26",
+    "trl>=1.19",
+]
 
 [dependency-groups]
 dev = [
@@ -51,6 +61,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["B011"]
+# Task templates: each line is one line of generated Python source.
+"src/conductor/rl/gym.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -63,6 +75,17 @@ exclude = ["evaldata/", "swebench/fixture_repo/", "retrieval/corpus/"]
 [[tool.mypy.overrides]]
 module = ["jsonschema", "pyarrow", "pyarrow.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# The optional `rl` extra. Skipped so mypy gives the same answer with and
+# without the extra installed (the main CI job does not install it).
+module = [
+    "torch", "torch.*", "transformers", "transformers.*", "trl", "trl.*",
+    "peft", "peft.*", "datasets", "datasets.*", "tokenizers", "tokenizers.*",
+    "pyarrow", "pyarrow.*",
+]
+ignore_missing_imports = true
+follow_imports = "skip"
 
 [[tool.mypy.overrides]]
 # Installed only in the browser sandbox image (docker/browser.Dockerfile).

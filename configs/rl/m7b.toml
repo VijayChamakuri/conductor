@@ -1,0 +1,16 @@
+# M7b GPU run (scripts/rl-gpu-run.sh). Not run in milestone 7a.
+# Qwen2.5-Coder-1.5B-Instruct: Apache-2.0, ungated, 1.54B parameters
+# (about 3.1 GB of bf16 weights), so policy, LoRA optimizer state, and
+# GRPO generation fit on one 24 GB GPU. See ADR 0015.
+model_id = "Qwen/Qwen2.5-Coder-1.5B-Instruct"
+group_size = 8
+prompts_per_step = 4
+steps = 200
+learning_rate = 1e-5
+lora_rank = 16
+lora_alpha = 32
+lora_dropout = 0.05
+max_new_tokens = 256
+temperature = 0.8
+beta = 0.0
+seed = 1

@@ -21,6 +21,7 @@ account" and from "stop here and resume".
 from __future__ import annotations
 
 import json
+import shlex
 import shutil
 import subprocess
 import threading
@@ -73,6 +74,7 @@ from conductor.swebench.harness import (
     copy_fixture,
     grade_fixture,
 )
+from conductor.tools.executor import LocalExecutor, ToolExecutor
 from conductor.worker import Worker, WorkerOptions, install_signal_handlers, lease_from_env
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
@@ -94,6 +96,12 @@ bench_app = typer.Typer(
     add_completion=False, no_args_is_help=True, help="$0 measurements, written as raw JSON."
 )
 app.add_typer(bench_app, name="bench")
+rl_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="RL gym: tasks, GRPO + LoRA training, held-out eval, export (ADR 0015).",
+)
+app.add_typer(rl_app, name="rl")
 
 
 def main() -> None:
@@ -652,6 +660,272 @@ def bench_load(
     typer.echo(f"throughput {result['throughput_runs_per_s']} runs/s")
     typer.echo(f"latency p50 {latency.get('p50_ms')} ms  p95 {latency.get('p95_ms')} ms")
     typer.echo(f"json: {result['json_path']}")
+
+
+_RL_SANDBOX_HELP = "docker (default): answers run in the sandbox. local: only for tests."
+
+
+def _rl_executor(sandbox: str, settings: Settings) -> ToolExecutor:
+    """The executor that runs model answers for the reward. Docker unless told otherwise."""
+
+    if sandbox == "local":
+        return LocalExecutor()
+    if sandbox != "docker":
+        raise _fail("--sandbox must be docker or local")
+    from conductor.sandbox.docker_exec import DockerExecutor
+    from conductor.sandbox.factory import require_runtime
+    from conductor.sandbox.policy import SandboxPolicy
+
+    if settings.sandbox_runtime == "gvisor":
+        require_runtime("runsc")
+    return DockerExecutor(
+        SandboxPolicy(image=settings.sandbox_image, runtime=settings.sandbox_runtime),
+        pool_size=0,
+    )
+
+
+def _rl_store(settings: Settings, record: bool) -> Store | None:
+    return _open_store(settings) if record else None
+
+
+@rl_app.command("gym")
+def rl_gym(
+    check: Annotated[
+        bool, typer.Option("--check", help="Exit 1 if evals/rl/*.jsonl differ from the seed.")
+    ] = False,
+) -> None:
+    """Write (or check) the pinned train and held-out task files under evals/rl/."""
+
+    from conductor.rl import gym
+
+    if check:
+        problems = gym.drift()
+        if problems:
+            raise _fail(f"{', '.join(problems)} do not match seed {gym.GYM_SEED}")
+        typer.echo(f"evals/rl/{{{','.join(gym.SPLITS)}}}.jsonl match seed {gym.GYM_SEED}")
+        return
+    for path in gym.write():
+        typer.echo(f"wrote {path}")
+
+
+@rl_app.command("train")
+def rl_train(
+    config: Annotated[Path, typer.Option("--config", help="RL config TOML.")] = Path(
+        "configs/rl/m7b.toml"
+    ),
+    output_dir: Annotated[Path, typer.Option("--output-dir")] = Path("rl-runs/train"),
+    model: Annotated[str | None, typer.Option("--model", help="Override model_id.")] = None,
+    steps: Annotated[int | None, typer.Option("--steps", help="Override steps.")] = None,
+    sandbox: Annotated[str, typer.Option("--sandbox", help=_RL_SANDBOX_HELP)] = "docker",
+    record_episodes: Annotated[
+        bool, typer.Option("--record/--no-record", help="Record rollouts in Postgres.")
+    ] = True,
+    device: Annotated[str | None, typer.Option("--device", help="cuda, mps, or cpu.")] = None,
+) -> None:
+    """GRPO + LoRA on the training split. Writes the adapter and train.json."""
+
+    from conductor.bench import git_sha
+    from conductor.rl.train import load_config, train
+
+    settings = _settings()
+    try:
+        loaded = load_config(config, model_id=model, steps=steps)
+    except (OSError, ValueError) as exc:
+        raise _fail(str(exc)) from exc
+    result = train(
+        loaded,
+        _rl_executor(sandbox, settings),
+        output_dir,
+        git_sha=git_sha(),
+        store=_rl_store(settings, record_episodes),
+        settings=settings,
+        device=device,
+    )
+    typer.echo(
+        f"trained {result['steps']} steps on {result['device']} in {result['train_seconds']} s"
+    )
+    typer.echo(f"throughput {result['steps_per_minute']} steps/min")
+    typer.echo(f"adapter: {result['adapter_dir']}")
+    typer.echo(f"json: {output_dir / 'train.json'}")
+
+
+@rl_app.command("eval")
+def rl_eval(
+    model: Annotated[str, typer.Option("--model", help="Base model id or local path.")],
+    adapter: Annotated[
+        str | None,
+        typer.Option(
+            "--adapter",
+            help="LoRA adapter dir (hf), or the adapter's served model name (openai_compat).",
+        ),
+    ] = None,
+    provider: Annotated[
+        str, typer.Option("--provider", help="hf (local transformers) or openai_compat.")
+    ] = "hf",
+    base_url: Annotated[
+        str | None, typer.Option("--base-url", help="openai_compat endpoint, e.g. vLLM.")
+    ] = None,
+    k: Annotated[int, typer.Option("--k", help="Samples per task.")] = 4,
+    split: Annotated[
+        str,
+        typer.Option(
+            "--split",
+            help="heldout (trained families), heldout_unseen (new families), or both.",
+        ),
+    ] = "both",
+    limit: Annotated[
+        int | None, typer.Option("--limit", help="First N tasks of each set (default all).")
+    ] = None,
+    max_new_tokens: Annotated[int, typer.Option("--max-new-tokens")] = 256,
+    temperature: Annotated[float, typer.Option("--temperature")] = 0.8,
+    seed: Annotated[int, typer.Option("--seed")] = 1,
+    sandbox: Annotated[str, typer.Option("--sandbox", help=_RL_SANDBOX_HELP)] = "docker",
+    record_episodes: Annotated[
+        bool, typer.Option("--record/--no-record", help="Record samples in Postgres.")
+    ] = True,
+    device: Annotated[str | None, typer.Option("--device", help="cuda, mps, or cpu.")] = None,
+    output: Annotated[Path | None, typer.Option("--output", help="Results JSON path.")] = None,
+) -> None:
+    """Held-out pass@1 for the base model and, with --adapter, base + adapter."""
+
+    from datetime import UTC, datetime
+
+    from conductor.bench import git_sha
+    from conductor.rl.evaluate import evaluate_splits, write
+    from conductor.rl.gym import HELDOUT_SPLITS, load_split
+    from conductor.rl.policy import HFPolicy, Policy, RouterPolicy
+
+    settings = _settings()
+    if split not in {*HELDOUT_SPLITS, "both"}:
+        raise _fail("--split must be heldout, heldout_unseen, or both")
+    chosen = HELDOUT_SPLITS if split == "both" else (split,)
+    sets = {name: load_split(name)[:limit] if limit else load_split(name) for name in chosen}
+    variants: dict[str, Policy] = {}
+    if provider == "hf":
+        variants["base"] = HFPolicy(
+            model, device=device, max_new_tokens=max_new_tokens, temperature=temperature
+        )
+        if adapter:
+            variants["adapter"] = HFPolicy(
+                model,
+                adapter=adapter,
+                device=device,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+            )
+    elif provider == "openai_compat":
+        if not base_url:
+            raise _fail("--provider openai_compat needs --base-url")
+        served = replace(
+            settings,
+            provider="openai_compat",
+            base_url=base_url,
+            price_in=Decimal(0),
+            price_out=Decimal(0),
+        )
+        variants["base"] = RouterPolicy(
+            replace(served, model=model), max_new_tokens=max_new_tokens, temperature=temperature
+        )
+        if adapter:
+            variants["adapter"] = RouterPolicy(
+                replace(served, model=adapter),
+                adapter=adapter,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+            )
+    else:
+        raise _fail("--provider must be hf or openai_compat")
+    document = evaluate_splits(
+        sets,
+        variants,
+        _rl_executor(sandbox, settings),
+        k=k,
+        seed=seed,
+        git_sha=git_sha(),
+        store=_rl_store(settings, record_episodes),
+        settings=settings,
+        say=typer.echo,
+    )
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    path = write(document, output or Path("results") / f"rl-eval-{stamp}.json")
+    for name, scored in document["sets"].items():
+        for label, variant in scored["variants"].items():
+            typer.echo(
+                f"{name} {label} pass@1 {variant['pass_at_1']:.3f} "
+                f"over {scored['tasks']} tasks, k={k}"
+            )
+        if "adapter_minus_base" in scored:
+            delta = scored["adapter_minus_base"]
+            low, high = delta["ci_95"]
+            typer.echo(
+                f"{name} adapter - base {delta['mean']:+.3f} (95% CI {low:+.3f}, {high:+.3f})"
+            )
+    typer.echo(f"json: {path}")
+
+
+@rl_app.command("export")
+def rl_export(
+    output: Annotated[Path, typer.Option("--output", help="Parquet path.")] = Path(
+        "trajectories/episodes.parquet"
+    ),
+) -> None:
+    """Export every recorded RL episode to Parquet. Idempotent snapshot."""
+
+    from conductor.rl.export import export
+
+    path, rows = export(_open_store(_settings()), output)
+    typer.echo(f"exported {rows} episodes to {path}")
+
+
+@rl_app.command("smoke")
+def rl_smoke(
+    workdir: Annotated[Path, typer.Option("--workdir")] = Path("rl-runs/smoke"),
+    sandbox: Annotated[str, typer.Option("--sandbox", help=_RL_SANDBOX_HELP)] = "docker",
+    device: Annotated[str | None, typer.Option("--device", help="cuda, mps, or cpu.")] = None,
+) -> None:
+    """$0 end-to-end check with a tiny random model. Proves the pipeline; shows no learning."""
+
+    from conductor.bench import git_sha
+    from conductor.rl.smoke import run_smoke
+
+    settings = _settings()
+    if workdir.exists():
+        shutil.rmtree(workdir)
+    summary = run_smoke(
+        workdir,
+        _rl_executor(sandbox, settings),
+        git_sha=git_sha(),
+        store=_open_store(settings),
+        settings=settings,
+        device=device,
+        say=typer.echo,
+    )
+    from conductor.bench import machine_info
+
+    summary["command"] = shlex.join(
+        [
+            "conductor",
+            "rl",
+            "smoke",
+            "--sandbox",
+            sandbox,
+            *(["--device", device] if device else []),
+        ]
+    )
+    summary["machine"] = machine_info()
+    (workdir / "smoke.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    train = summary["train"]
+    typer.echo(
+        f"smoke: {train['steps']} GRPO steps on {train['device']}, "
+        f"{train['steps_per_minute']} steps/min, adapter {train['adapter_dir']}"
+    )
+    typer.echo(
+        "smoke: eval on "
+        + ", ".join(f"{n} {split}" for split, n in summary["heldout_tasks"].items())
+        + f" tasks -> {summary['eval_json']}"
+    )
+    typer.echo(f"smoke: {summary['episodes_exported']} episodes -> {summary['parquet']}")
+    typer.echo("smoke: ok (tiny random model; this shows the pipeline runs, not learning)")
 
 
 @db_app.command("init")

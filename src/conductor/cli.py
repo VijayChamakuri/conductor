@@ -66,7 +66,7 @@ from conductor.replay_suite import run_replay_suite
 from conductor.retrieval.index import index_paths, search
 from conductor.session import RunNotStarted, close_resource, drive_run, open_executor
 from conductor.store import RunNotFound, Store
-from conductor.swebench.estimate import check_cap, estimate_subset, format_estimate
+from conductor.swebench.estimate import CAMPAIGN_DIRS, check_cap, estimate_subset, format_estimate
 from conductor.swebench.harness import (
     apply_gold_fix,
     arm64_host,
@@ -782,9 +782,33 @@ def swebench_estimate(
         raise _fail(str(exc)) from exc
 
 
+def campaign_dir_warning(provider: str, output_dir: Path, *, smoke: bool) -> str | None:
+    """A full campaign under evals/swebench in a folder the results script will not read."""
+
+    expected = CAMPAIGN_DIRS.get(provider)
+    if smoke or expected is None or output_dir.parent.name != "swebench":
+        return None
+    if output_dir.name == expected:
+        return None
+    return (
+        f"warning: scripts/swebench-results.py reads evals/swebench/{expected} for "
+        f"{provider}; a campaign in {output_dir} will not appear in docs/benchmarks.md."
+    )
+
+
 @swe_app.command("generate")
 def swebench_generate(
-    output_dir: Annotated[Path, typer.Option(help="Campaign directory. Reuse it to resume.")],
+    output_dir: Annotated[
+        Path,
+        typer.Option(
+            help=(
+                "Campaign directory. Reuse it to resume. Full campaigns that "
+                "scripts/swebench-results.py reads: "
+                + ", ".join(f"evals/swebench/{name}" for name in CAMPAIGN_DIRS.values())
+                + "."
+            )
+        ),
+    ],
     provider: Annotated[str, typer.Option()],
     model: Annotated[str | None, typer.Option()] = None,
     instances: Annotated[int, typer.Option()] = 20,
@@ -801,6 +825,10 @@ def swebench_generate(
 ) -> None:
     """Generate official SWE-bench predictions locally. Grade them on x86."""
     from conductor.swebench.generate import Generation, generate
+
+    warning = campaign_dir_warning(provider, output_dir, smoke=smoke)
+    if warning:
+        typer.echo(warning, err=True)
 
     try:
         settings = _settings()

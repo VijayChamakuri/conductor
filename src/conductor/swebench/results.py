@@ -13,13 +13,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from conductor.swebench.estimate import MODELS, SUPPORTED_MODELS, TRIAL_SEEDS
+from conductor.swebench.estimate import CAMPAIGN_DIRS, MODELS, SUPPORTED_MODELS, TRIAL_SEEDS
 from conductor.swebench.generate import PREDICTION_END_REASONS
 from conductor.swebench.subset import DATASET, REVISION, SEED, SPLIT, SUBSET_SIZE, load_pinned
 
 BOOTSTRAP_SEED = 1
 BOOTSTRAP_RESAMPLES = 10_000
-CAMPAIGNS = {"gemini": MODELS["gemini"], "anthropic": "haiku"}
+CAMPAIGNS = CAMPAIGN_DIRS
 
 
 def instance_bootstrap(
@@ -240,33 +240,84 @@ def _price(amount: str | None) -> str:
     return "—" if amount is None else f"${Decimal(amount):.6f}"
 
 
+END_REASONS = (
+    "finished",
+    "step_budget",
+    "token_budget",
+    "time_budget",
+    "provider_error",
+    "quota_paused",
+)
+# The change that stopped counting quota and rate-limit waits toward the
+# per-attempt active-time budget.
+ACTIVE_TIME_FIX_PR = 16
+
+
+def end_reasons(model: dict[str, Any]) -> dict[str, int]:
+    """How each attempt ended, counted from the attempts in the JSON."""
+
+    counts = dict.fromkeys(END_REASONS, 0)
+    for row in model["attempts"]:
+        reason = row.get("end_reason", "finished")
+        counts[reason] = counts.get(reason, 0) + 1
+    return counts
+
+
+def time_budget_ceiling(model: dict[str, Any]) -> tuple[int, int, int]:
+    """(time_budget attempts, best-case solved, attempts) if every one of them had solved."""
+
+    attempts = model["attempts"]
+    cut = [row for row in attempts if row.get("end_reason") == "time_budget"]
+    solved = sum(bool(row["resolved"]) for row in attempts)
+    best = solved + sum(not row["resolved"] for row in cut)
+    return len(cut), best, len(attempts)
+
+
+def _list_price(model: dict[str, Any]) -> str:
+    if model["list_price_equivalent_usd"] is not None:
+        return _price(model["list_price_equivalent_usd"])
+    if model["provider"] == "anthropic":
+        # Haiku is billed at list rates, so its list-price equivalent is its cost.
+        return "same as cost"
+    return "— (see note)"
+
+
+def _hours(seconds: float) -> str:
+    return f"{seconds:.1f} s ({seconds / 3600:.1f} h)"
+
+
 def render(payload: dict[str, Any]) -> str:
+    models = list(payload["models"].values())
+    complete = [model for model in models if model["status"] != "pending"]
     lines = [
         "# SWE-bench Lite benchmark",
         "",
-        "Generated from [the machine-readable results](../evals/swebench-lite-20.json).",
+        "Generated from [the machine-readable results](../evals/swebench-lite-20.json)",
+        "by `uv run python scripts/swebench-results.py`. Do not edit by hand.",
         "",
         "The same pinned test instances are scored for both models. The confidence interval",
         "resamples instances with all their seed results together.",
         "",
-        "| Model | Per-seed pass@1 | Mean pass@1 (95% CI) | Cost | Cost / solved | "
-        "List-price equivalent | Mean / p95 calls | Wall time |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Model | Per-seed pass@1 | Mean pass@1 (95% CI) | Solved | Cost | Cost / solved | "
+        "List-price equivalent | Mean / p95 calls | Elapsed campaign time |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for model in payload["models"].values():
+    for model in models:
         if model["status"] == "pending":
-            lines.append(f"| {model['model']} |" + " pending |" * 7)
+            lines.append(f"| {model['model']} |" + " pending |" * 8)
             continue
         rates = ", ".join(
             f"{seed} {row['pass_at_1']:.1%}" for seed, row in model["per_seed"].items()
         )
         low, high = model["ci_95"]
+        solved = sum(bool(row["resolved"]) for row in model["attempts"])
         lines.append(
             f"| {model['model']} | {rates} | {model['mean_pass_at_1']:.1%} [{low:.1%}, {high:.1%}] "
+            f"| {solved}/{len(model['attempts'])} "
             f"| {_price(model['total_cost_usd'])} | {_price(model['cost_per_solved_task_usd'])} "
-            f"| {_price(model['list_price_equivalent_usd'])} | "
+            f"| {_list_price(model)} | "
             f"{model['model_calls_mean']:.2f} / {model['model_calls_p95']} | "
-            f"{model['wall_seconds']:.1f} s |"
+            f"{_hours(model['wall_seconds'])} |"
         )
         if Decimal(model["unreported_cost_ceiling_usd"]) > 0:
             lines.extend(
@@ -280,8 +331,78 @@ def render(payload: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "Haiku cost uses provider-reported tokens and list rates. Gemini cost assumes a",
-            "free-tier project. Cost per solved task uses successful instance-seed attempts.",
+            "Elapsed campaign time runs from the campaign's start to its last finished attempt.",
+            "It is wall-clock time, not compute: it includes waits for rate limits and daily",
+            "quota resets, which for a free-tier Gemini campaign span overnight pauses.",
+            "",
+            "Haiku cost uses provider-reported tokens and list rates, so its list-price",
+            "equivalent is the cost itself. Gemini cost assumes a free-tier project; its",
+            "list-price equivalent is what the same reported tokens would cost at list rates.",
+            "Cost per solved task uses successful instance-seed attempts.",
+        ]
+    )
+    for model in complete:
+        if model["list_price_equivalent_usd"] is None and model["provider"] != "anthropic":
+            missing = sum(row["list_price_equivalent_usd"] is None for row in model["attempts"])
+            lines.append(
+                f"No list-price equivalent is shown for {model['model']}: {missing} of its "
+                f"{len(model['attempts'])} attempts include a request without reported "
+                "token usage."
+            )
+    lines.extend(["", "## How attempts ended", ""])
+    lines.append("| Model | " + " | ".join(END_REASONS) + " | Total |")
+    lines.append("| --- |" + " --- |" * (len(END_REASONS) + 1))
+    for model in complete:
+        counts = end_reasons(model)
+        lines.append(
+            f"| {model['model']} | "
+            + " | ".join(str(counts.get(reason, 0)) for reason in END_REASONS)
+            + f" | {len(model['attempts'])} |"
+        )
+    lines.extend(
+        [
+            "",
+            "provider_error attempts produce no prediction. They are excluded from the",
+            "predictions files and counted as unresolved.",
+            "",
+            "## Caveats",
+            "",
+        ]
+    )
+    for model in complete:
+        lines.append(
+            f"- {model['model']} was generated at git sha `{model['git_sha']}` "
+            "(recorded in the JSON)."
+        )
+    lines.extend(
+        [
+            "",
+            f"These results predate PR #{ACTIVE_TIME_FIX_PR}, which stopped counting rate-limit",
+            "and quota waits toward the per-attempt time budget. Attempts that ended at",
+            "time_budget may therefore have been cut short by waiting rather than by work.",
+            "",
+        ]
+    )
+    for model in complete:
+        cut, best, total = time_budget_ceiling(model)
+        if cut:
+            lines.append(
+                f"- {model['model']}: {cut} time_budget attempts. If every one of them had "
+                f"been solved, its pass rate would be at most {best}/{total} ({best / total:.1%})."
+            )
+        else:
+            lines.append(f"- {model['model']}: no time_budget attempts.")
+    lines.extend(
+        [
+            "",
+            "## Limitations",
+            "",
+            "- The agent's sandbox has no repository test dependencies (no pytest), so the",
+            "  agent writes patches without running the tests.",
+            "- Grading runs separately, on GitHub Actions x86 runners, with the official",
+            "  SWE-bench harness.",
+            f"- The subset is {len(payload['instance_ids'])} instances, so the confidence",
+            "  intervals are wide.",
             "",
         ]
     )

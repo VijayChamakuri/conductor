@@ -11,6 +11,10 @@ from conductor.swebench.subset import SUBSET_SIZE
 HAIKU = "claude-haiku-5-5"
 SUPPORTED_MODELS = {"anthropic": (HAIKU,), "gemini": (GEMINI_31_FLASH_LITE, GEMINI_FLASH_LITE)}
 MODELS = {provider: models[0] for provider, models in SUPPORTED_MODELS.items()}
+# The folder under evals/swebench each full campaign is written to and read
+# from. `swebench generate --output-dir` must use these names, and
+# scripts/swebench-results.py reads only these. One source of truth.
+CAMPAIGN_DIRS = {"gemini": MODELS["gemini"], "anthropic": "haiku"}
 TRIAL_SEEDS = (1, 2, 3)
 RUN_CAP = Decimal("0.05")
 HAIKU_EVAL_CAP = Decimal("3.00")

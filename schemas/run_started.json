@@ -39,7 +39,8 @@
         "openai_compat",
         "groq",
         "ollama",
-        "fake"
+        "fake",
+        "hf"
       ]
     },
     "model": {

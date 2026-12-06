@@ -27,3 +27,8 @@ results/
 
 # Local SWE-bench campaign lock
 evals/swebench/**/.lock
+
+# RL trajectories (conductor rl export). Local only; S3 is milestone 8.
+trajectories/
+# RL adapters and training output.
+rl-runs/

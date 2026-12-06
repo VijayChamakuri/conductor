@@ -1,0 +1,15 @@
+# $0 smoke (conductor rl smoke). model_id is replaced by a tiny randomly
+# initialized model built on the fly; nothing is downloaded. Proves the
+# pipeline runs end to end. It does not and cannot show learning.
+model_id = "tiny-random"
+group_size = 2
+prompts_per_step = 1
+steps = 2
+learning_rate = 1e-4
+lora_rank = 4
+lora_alpha = 8
+lora_dropout = 0.0
+max_new_tokens = 24
+temperature = 1.0
+beta = 0.0
+seed = 1

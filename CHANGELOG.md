@@ -7,9 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- RL gym pipeline (milestone 7a, ADR 0015, `docs/rl.md`): a seeded code-fix task gym with 2-3 bug variants per family and three committed splits (`train` 200 and `heldout` 50 from the same 9 families, `heldout_unseen` 30 from 3 families never trained on), a sandboxed verifiable reward, episodes recorded as runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export, a GRPO + LoRA trainer, held-out eval that scores each held-out set separately with its own paired bootstrap (10,000 resamples, seed 1), the vLLM serving path through `openai_compat`, `conductor rl gym|train|eval|export|smoke` (`rl eval --split heldout|heldout_unseen|both`), the optional `rl` extra, `scripts/rl-gpu-run.sh` (pilot mode with a wall-time projection by default; not run), and a CPU `rl-smoke` CI job. No learning result yet.
+
+### Changed
+
+- Every third-party GitHub Action in every workflow is pinned to a full commit SHA, with its version in a trailing comment.
+
 ## [0.2.0] - 2026-12-06
 
-Second release candidate. The version in `pyproject.toml`, `src/conductor/__init__.py`, `api/package.json`, and `viewer/package.json` is `0.2.0`. This changelog does not create a git tag. If the tag is applied on a later day, change the date above to that day.
+Second release candidate. The version in `pyproject.toml`, `src/conductor/__init__.py`, `api/package.json`, and `viewer/package.json` is `0.2.0`.
 
 ### Added
 
@@ -85,6 +93,7 @@ Second release candidate. The version in `pyproject.toml`, `src/conductor/__init
 
 ### Fixed
 
+- SWE-bench active time (PR #16): quota waits and retry backoff no longer count toward a run's time budget. They are excluded from the model duration recorded in `ModelResponded`, so a folded log charges only active work, and a tool call after a long quota wait still runs. Elapsed campaign time still includes the waits. The published SWE-bench results predate this fix; `docs/benchmarks.md` states the effect.
 - `scripts/swebench-download.sh` accepts campaign names with dots (`gemini-3.1-flash-lite/seed-1`). It still rejects `..`, slashes, and anything else that could escape `evals/swebench`.
 - A cached Postgres connection that dies mid-use (Docker Desktop's port proxy, or `pg_terminate_backend`) is discarded. Reads are retried. An append is retried only when an idempotency key makes a duplicate a no-op. Other writes are not retried. `eval run` names the task and attempt instead of printing only `consuming input failed`.
 - The first connection of a process, including `store.migrate()`, retries a dropped handshake. Five attempts, backoff from 0.1s to just under 1s. The advisory lock and the viewer use the same policy. A handshake did not run a statement, so the retry cannot duplicate a write.
@@ -92,7 +101,7 @@ Second release candidate. The version in `pyproject.toml`, `src/conductor/__init
 
 ## [0.1.0] - 2026-12-05
 
-First release candidate. The version in `pyproject.toml` and `src/conductor/__init__.py` is `0.1.0`. This changelog does not create a git tag. If the tag is applied on a later day, change the date above to that day.
+First release candidate. The version in `pyproject.toml` and `src/conductor/__init__.py` is `0.1.0`.
 
 ### Added
 

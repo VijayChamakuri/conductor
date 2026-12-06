@@ -100,8 +100,8 @@ Done: the event-sourced runtime, the TypeScript API and Python workers, the mode
 
 In progress:
 
-- **RL gym**: trajectories exported to Parquet, verifiable-reward environments, GRPO with LoRA on a small open model, and a held-out before/after comparison.
-- **AWS deploy and GitHub App**: Terraform on AWS, and a GitHub App on a few open-source repositories.
+- **RL gym (M7)**: in progress (pipeline built, GPU run pending). Generated code-fix tasks, a sandboxed verifiable reward, GRPO with LoRA, held-out eval with a paired bootstrap, and Parquet export all run end to end on a Mac with a tiny random model at $0 ([docs/rl.md](docs/rl.md), [ADR 0015](docs/adr/0015-rl-gym.md)). No learning result exists until the GPU run (M7b).
+- **AWS deploy and GitHub App (M8)**: in progress. Terraform on AWS, and a GitHub App on a few open-source repositories.
 
 ## License
 

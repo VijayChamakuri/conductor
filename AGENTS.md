@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-Checked against the repo on branch `m9-release-prep` (release prep for 0.2.0).
+What is true on `main` once the Milestone 7a PR (#19) is merged.
 
 ### Done
 
@@ -133,6 +133,14 @@ Checked against the repo on branch `m9-release-prep` (release prep for 0.2.0).
 - The single-request Gemini wiring smoke has a recorded prediction and grading report.
 - Both full campaigns are complete and graded: `claude-haiku-5-5` and `gemini-3.1-flash-lite`, 20 instances x 3 seeds (`evals/swebench-lite-20.json`, rendered to `docs/benchmarks.md` with end reasons, caveats, and limitations). Campaign folders are `CAMPAIGN_DIRS` in `src/conductor/swebench/estimate.py`.
 
+**Milestone 7a, RL gym pipeline ($0).** [ADR 0015](docs/adr/0015-rl-gym.md), `docs/rl.md`.
+
+- `src/conductor/rl/`: seeded code-fix task gym, 12 families with 2-3 bug variants each, three committed splits pinned by seed 7: `evals/rl/train.jsonl` (200) and `heldout.jsonl` (50, stratified by family and bug variant) from the same 9 families, and `heldout_unseen.jsonl` (30) from `palindrome`, `index_of_max`, and `long_words`, which never appear in training. `training_tasks()` refuses any held-out task and any unseen family; tests check no id or source is in two splits.
+- Sandboxed verifiable reward (1.0 correct + 0.1 format; timeouts and crashes 0; expected values stay on the host), episodes recorded as `hf` runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export to `trajectories/`, GRPO + LoRA trainer (TRL, PEFT; `configs/rl/*.toml`; CUDA then MPS then CPU; model and sandbox-scoring time recorded separately), and serving through `openai_compat` (vLLM `--enable-lora`; tested against a stub).
+- `conductor rl eval --split heldout|heldout_unseen|both` scores each held-out set separately, base and adapter, each with its own paired bootstrap 95% CI over tasks (10,000 resamples, seed 1). Seen and unseen results are never pooled.
+- `conductor rl gym|train|eval|export|smoke`; `rl gym --check` regenerates all three splits and compares. Dependencies in the optional `rl` extra.
+- `scripts/rl-gpu-run.sh` is the M7b run; it has not been run. By default it is a pilot (`RL_PILOT_STEPS=10`) that prints steps per minute, scoring seconds per completion, and projected wall hours, then stops. `RL_PILOT_STEPS=0` is the full run.
+
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
@@ -141,7 +149,7 @@ Checked against the repo on branch `m9-release-prep` (release prep for 0.2.0).
 - The API has no authentication. It binds to localhost.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. No trajectory store, no GRPO trainer, no Terraform, no GitHub App, no docs site.
+- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. No RL training result yet (the GPU run, M7b, is pending; the smoke uses a random model and shows no learning). Trajectories are local Parquet, not S3. No Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -154,11 +162,12 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 - Worker-kill chaos through the API: 20/20 seeded worker SIGKILLs resumed by a second worker, 2 attempts each, zero lost or duplicated steps (`evals/chaos-worker.json`, `CHAOS_MODE=worker CHAOS_N=20 CHAOS_SEED=1 ./scripts/chaos.sh`).
 - Warm start, Apple M2 (8 cores, 8 GiB), macOS, Docker Desktop 29.10.1, docker runtime, n=50: no-op tool call cold p50 301.4 ms / p95 315.6 ms, warm pool p50 229.6 ms / p95 242.3 ms (`evals/warm-start.json`, `uv run conductor bench warm-start --n 50 --runtime docker`).
 - Load, same machine: 100/100 fake-provider runs through the API with 4 workers, 0 failed, 0 lost or duplicated steps, 68.16 runs/s, run latency p50 616.7 ms / p95 972.1 ms (`evals/load.json`, `uv run conductor bench load --runs 100 --workers 4`).
+- RL smoke pipeline, Apple M2 (MPS), tiny random model: 2 GRPO steps in 2.677 s (44.826 steps/min), eval on 5 `heldout` and 5 `heldout_unseen` tasks, 44 episodes exported. Pipeline overhead only, not a learning or GPU result (`evals/rl/smoke-m2.json`, `uv run conductor rl smoke --sandbox docker`).
 - SWE-bench Lite, 20 pinned instances x 3 seeds, graded by the official harness: `claude-haiku-5-5` mean pass@1 53.3% (32/60), 95% CI [33.3%, 71.7%], $0.309561 total; `gemini-3.1-flash-lite` 5.0% (3/60), $0 on the free tier (`evals/swebench-lite-20.json`, `docs/benchmarks.md`, `uv run python scripts/swebench-results.py`).
 
 ### CI today
 
-`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds, typechecks, and runs Vitest in `viewer/`. The `observe-config` job validates Collector, Prometheus, and Tempo config and checks the provisioned dashboard metric references. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2.
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds, typechecks, and runs Vitest in `viewer/`. The `observe-config` job validates Collector, Prometheus, and Tempo config and checks the provisioned dashboard metric references. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). A fifth job (`rl-smoke`) installs the `rl` extra with CPU-only torch, checks all three `evals/rl` splits against the gym seed, runs the RL tests, and runs `conductor rl smoke` through the Docker sandbox (a tiny random model; it proves the pipeline, not learning). `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2. Every third-party action in every workflow is pinned to a full commit SHA.
 
 ### Verify on the Mac
 
@@ -228,6 +237,17 @@ uv run --extra swebench python -m conductor.swebench.subset
 uv run python scripts/swebench-results.py
 ~~~
 
+For Milestone 7a, the RL pipeline at $0 (a tiny random model; no learning):
+
+~~~zsh
+uv sync --all-groups --extra rl
+uv run conductor rl gym --check
+uv run pytest -m "not live" tests/test_rl_gym.py tests/test_rl_reward.py tests/test_rl_pipeline.py tests/test_rl_smoke.py
+docker compose up -d --wait
+docker build -t conductor-sandbox:local docker
+uv run conductor rl smoke --sandbox docker
+~~~
+
 The [SWE-bench run guide](docs/swebench.md) gives the generation, x86 grading,
 and artifact download steps. Follow the standing cost rule before generating with Haiku.
 
@@ -243,7 +263,7 @@ In order. One PR each. Each needs Vijay's merge.
 4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
 6. **SWE-bench Lite**: done (PRs #13 to #17). Harness, Gemini wiring smoke, and both full campaigns graded; results in `docs/benchmarks.md`.
-7. **COSTS MONEY**: RL gym: Parquet on S3, verifiable-reward envs, GRPO + LoRA, held-out before/after with CI (publish even if flat), serve on vLLM via the router.
+7. **RL gym**: in progress (pipeline built, GPU run pending). 7a ($0, PR #19): verifiable-reward gym with seen and unseen held-out sets, GRPO + LoRA, held-out eval with CI, local Parquet, vLLM serving path. 7b (**COSTS MONEY**, needs Vijay's OK and an estimate): `scripts/rl-gpu-run.sh` on one GPU; publish the held-out before/after even if flat; Parquet on S3 moves to M8.
 8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
 9. **Docs site, ADR cleanup, semver release, final resume numbers.**
 
@@ -258,7 +278,7 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 | Warm start | p50 229.6 ms with the warm pool vs 301.4 ms cold, no-op tool call, Apple M2 + Docker Desktop (`evals/warm-start.json`) |
 | Concurrency | 100 runs, 4 workers, 0 lost steps, 68.16 runs/s on an Apple M2 laptop (`evals/load.json`); cloud INSTANCE_TYPE node not measured |
 | Agent quality | SWE-bench Lite (20 instances, 3 seeds): `claude-haiku-5-5` 53.3% [33.3%, 71.7%], `gemini-3.1-flash-lite` 5.0% (`evals/swebench-lite-20.json`) |
-| RL gain | held-out A% to B% with CI |
+| RL gain | in progress: seen-family held-out A% to B% and unseen-family held-out C% to D%, each with its own CI, after the M7b GPU run (pipeline built in 7a) |
 
 ## 7. Standing rules (non-negotiable)
 
@@ -270,3 +290,4 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 - **Low cost.** No paid model, GPU, or cloud calls unless the task says so. Any real-money step needs a written estimate and Vijay's OK first. Use `--provider fake` by default.
 - **One PR per milestone.** Batch each milestone into one PR. Keep the default eval gate ($0, fake provider) green.
 - **Clean room.** Do not copy code or ideas from any of the owner's other repositories.
+- **Pin actions.** New workflows, and new steps in existing ones, pin every third-party action to a full commit SHA with the version in a trailing comment (`uses: actions/checkout@SHA # v4.4.0`). Resolve the SHA with `git ls-remote`; never guess one.

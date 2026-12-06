@@ -1,0 +1,147 @@
+# RL gym
+
+Milestone 7a: the pipeline from tasks to a trained LoRA adapter, proven at $0 on a Mac with a tiny random model. The paid GPU run is milestone 7b and has not happened, so there are no learning results yet. The design is in [ADR 0015](adr/0015-rl-gym.md).
+
+```text
+evals/rl/train.jsonl (200)          ──► conductor rl train ──► LoRA adapter ──► vLLM --enable-lora ──► openai_compat
+evals/rl/heldout.jsonl (50)         ──► conductor rl eval  (seen families: base vs base + adapter, own bootstrap CI)
+evals/rl/heldout_unseen.jsonl (30)  ──► conductor rl eval  (unseen families: base vs base + adapter, own bootstrap CI)
+every rollout and sample            ──► runs + rl_rewards in Postgres ──► conductor rl export ──► trajectories/*.parquet
+```
+
+## Install
+
+The RL dependencies are an optional extra. The core install never pulls them in.
+
+```zsh
+uv sync --all-groups --extra rl
+```
+
+## Smoke on a Mac ($0)
+
+A tiny randomly initialized model is built on the fly; nothing is downloaded. It runs 2 GRPO steps, saves an adapter, evaluates base and base + adapter on 5 `heldout` and 5 `heldout_unseen` tasks (each set separately), and exports the episodes. It proves the pipeline runs. A random model shows no learning.
+
+```zsh
+docker compose up -d --wait
+```
+
+```zsh
+docker build -t conductor-sandbox:local docker
+```
+
+```zsh
+uv run conductor rl smoke --sandbox docker
+```
+
+Expected: `smoke: ok`. The outputs are `rl-runs/smoke/smoke.json` (throughput and machine), `rl-runs/smoke/eval.json`, the adapter in `rl-runs/smoke/run/adapter`, and `rl-runs/smoke/episodes.parquet`.
+
+## Tasks
+
+`src/conductor/rl/gym.py` generates single-file Python code-fix tasks from seed 7. Each task has a buggy function with a docstring, a prompt, and hidden tests (call arguments plus expected values). There are 12 families, each with 2-3 bug variants; a task id is `FAMILY-BUG-DIGEST`.
+
+| split | file | tasks | families |
+| --- | --- | --- | --- |
+| `train` | `evals/rl/train.jsonl` | 200 | 9 seen families |
+| `heldout` | `evals/rl/heldout.jsonl` | 50 | the same 9, stratified by family and bug variant |
+| `heldout_unseen` | `evals/rl/heldout_unseen.jsonl` | 30 | `palindrome`, `index_of_max`, `long_words` (10 each), never trained on |
+
+No task is in two splits. Training reads only `train.jsonl` and refuses any held-out task or unseen family. ADR 0015 says why these three families are the unseen ones. This fails if any of the three files differs from the seed:
+
+```zsh
+uv run conductor rl gym --check
+```
+
+## Reward
+
+The reward is correctness + format:
+
+- **correctness:** 1.0 if every hidden test passes, else 0.0;
+- **format:** 0.1 if the answer parses and defines the function, else 0.0;
+- a timeout or crash scores 0.
+
+The answer runs in the Docker sandbox (`--sandbox docker`, the default; `--sandbox local` is for tests only). Expected values never enter the sandbox. pass@1 counts correctness only.
+
+## Train, evaluate, export
+
+```zsh
+uv run conductor rl train --config configs/rl/m7b.toml --output-dir rl-runs/train
+```
+
+```zsh
+uv run conductor rl eval --model Qwen/Qwen2.5-Coder-1.5B-Instruct --adapter rl-runs/train/adapter --k 4 --split both
+```
+
+```zsh
+uv run conductor rl export --output trajectories/episodes.parquet
+```
+
+- **Config:** `configs/rl/*.toml` sets `model_id`, `group_size`, `prompts_per_step`, `steps`, `learning_rate`, `lora_rank`, `lora_alpha`, `lora_dropout`, `max_new_tokens`, `temperature`, `beta`, and `seed`.
+- **Device:** CUDA, then MPS, then CPU (`--device` overrides).
+- **Train output:** `train.json` holds the measured `steps_per_minute`, and `model_seconds` and `scoring_seconds` (sandbox reward time) separately.
+- **Eval sets:** `--split heldout`, `--split heldout_unseen`, or `--split both` (the default). `--limit N` caps tasks per set.
+- **Eval output:** `results/rl-eval-STAMP.json` (schema `conductor.rl.eval/v2`) has one entry per set under `sets`. Each holds pass@1 per variant and, with an adapter, `adapter_minus_base` with its own paired bootstrap 95% CI that resamples tasks (10,000 resamples, seed 1). Sets are never pooled.
+- **Recording:** add `--no-record` to train or eval without Postgres.
+
+The Parquet columns are:
+
+| column | type | meaning |
+| --- | --- | --- |
+| run_id | string | the episode's run |
+| task_id | string | gym task id |
+| split | string | train, heldout, or heldout_unseen |
+| phase | string | train or eval |
+| label | string | base, adapter, or step-N |
+| prompt | string | what the model saw |
+| completion | string | what it answered |
+| reward | float64 | correctness + format |
+| correct | bool | every hidden test passed |
+| prompt_tokens | int64 | prompt tokens |
+| completion_tokens | int64 | completion tokens |
+| model | string | base model id |
+| adapter | string | adapter path, or null |
+| git_sha | string | commit that produced it |
+| created_at | timestamp | when the reward was recorded |
+
+## Serve the adapter through the router
+
+On the GPU box, serve the base model with the adapter loaded under a name of its own:
+
+```zsh
+vllm serve Qwen/Qwen2.5-Coder-1.5B-Instruct --enable-lora --lora-modules conductor-rl=ADAPTER_DIR --port 8000
+```
+
+Evaluate both variants through `openai_compat` (ADR 0012), with no transformers on the client:
+
+```zsh
+uv run conductor rl eval --provider openai_compat --base-url http://127.0.0.1:8000/v1 --model Qwen/Qwen2.5-Coder-1.5B-Instruct --adapter conductor-rl --k 4 --split both
+```
+
+An ordinary run can use the served adapter too:
+
+```zsh
+uv run conductor run "Create hello.txt" --model openai_compat:conductor-rl --base-url http://127.0.0.1:8000/v1 --price-in 0 --price-out 0 --direct
+```
+
+CI tests this routing against a stub OpenAI-compatible server (`tests/test_rl_pipeline.py`), not against vLLM.
+
+## The M7b GPU run (not run yet)
+
+On a fresh Linux box with an NVIDIA GPU, Docker, git, and uv, first the pilot (the default). It trains 10 steps with `configs/rl/m7b.toml`, times model work and sandbox scoring separately, prints steps per minute, scoring seconds per completion, and the projected wall hours for the full config's steps plus both held-out eval sets, writes `rl-runs/m7b-STAMP/pilot/projection.json`, and stops:
+
+```zsh
+scripts/rl-gpu-run.sh
+```
+
+A longer pilot:
+
+```zsh
+RL_PILOT_STEPS=PILOT_STEPS scripts/rl-gpu-run.sh
+```
+
+Multiply the projected hours by the GPU's hourly price for the cost estimate, and get Vijay's OK before the full run. The full run trains with the config's steps, runs one `rl eval --adapter --split both` (base and base + adapter, each held-out set separately), and exports the episodes:
+
+```zsh
+RL_PILOT_STEPS=0 scripts/rl-gpu-run.sh
+```
+
+It writes everything under `rl-runs/m7b-STAMP/`, including `summary.json` with per-set results. The recommended base model is `Qwen/Qwen2.5-Coder-1.5B-Instruct`: Apache-2.0, 1.54B parameters, and it fits one 24 GB GPU (ADR 0015).

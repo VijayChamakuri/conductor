@@ -5,6 +5,10 @@ already-finished run: RunStarted, ModelRequested, ModelResponded,
 RunCompleted. The viewer, `conductor show`, and `conductor diff` read it
 like any other run. The reward and its detail go to `rl_rewards`, keyed by
 the run id, which is what `export` joins on.
+
+Postgres JSON cannot hold U+0000, and a sampled completion can contain
+it, so the recorded text has each NUL replaced with U+FFFD. The reward is
+scored on the original completion before it is recorded.
 """
 
 from __future__ import annotations
@@ -52,6 +56,7 @@ def record(
         price_in=None,
         price_out=None,
     )
+    completion = episode.completion.replace("\x00", "\ufffd")
     run_id = prepare_run(
         store=store, task=episode.task.prompt, settings=run_settings, system_prompt=EPISODE_SYSTEM
     )
@@ -71,7 +76,7 @@ def record(
                 type=EventType.MODEL_RESPONDED,
                 payload={
                     "step": 1,
-                    "content": episode.completion,
+                    "content": completion,
                     "tool_calls": [],
                     "raw_content": [],
                     "usage": {
@@ -89,7 +94,7 @@ def record(
                     "repaired": False,
                 },
             ),
-            NewEvent(type=EventType.RUN_COMPLETED, payload={"answer": episode.completion}),
+            NewEvent(type=EventType.RUN_COMPLETED, payload={"answer": completion}),
         ],
     )
     with store._connection() as conn:

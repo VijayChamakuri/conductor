@@ -21,6 +21,7 @@ from dataclasses import dataclass, field, replace
 
 from conductor.messages import ModelRequest, ModelResponse
 from conductor.models.base import ModelProvider, ProviderError, RetryableProviderError
+from conductor.models.timing import exclude_model_wait
 from conductor.otel import model_labels, span
 
 
@@ -29,8 +30,7 @@ class RetryPolicy:
     max_attempts: int = 3
     base_delay: float = 0.5
     max_delay: float = 20.0
-    # A Retry-After longer than this is cut to it. The run's wall-time cap
-    # still applies on top: time spent waiting counts as model time.
+    # A Retry-After longer than this is cut to it.
     max_retry_after: float = 60.0
     sleep: Callable[[float], None] = time.sleep
     rng: random.Random = field(default_factory=random.Random)
@@ -66,7 +66,8 @@ class RetryingProvider:
                         status=exc.status,
                         attempts=spent,
                     ) from exc
-                self.policy.sleep(self.policy.delay(attempt, exc.retry_after))
+                with exclude_model_wait():
+                    self.policy.sleep(self.policy.delay(attempt, exc.retry_after))
                 continue
             except ProviderError as exc:
                 exc.attempts += spent

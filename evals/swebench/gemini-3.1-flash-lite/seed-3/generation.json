@@ -1,0 +1,2636 @@
+{
+  "campaign_id": "4a79084c-f53f-44d7-b3a1-275afad715d5",
+  "git_sha": "1fb6e9c778f30b2c3536d689108ba21ccb0c7d3e",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "provider": "gemini",
+    "instances": 20,
+    "seeds": 3,
+    "cap": "0",
+    "quota": {
+      "rpm": 15,
+      "tpm": 250000,
+      "rpd": 500
+    },
+    "smoke": false,
+    "context": [],
+    "model": "gemini-3.1-flash-lite"
+  },
+  "limits": {
+    "max_steps": 20,
+    "max_tokens": 150000,
+    "max_output_tokens": 4096,
+    "max_wall_seconds": 120,
+    "retry_attempts": 3
+  },
+  "started_at": "2026-12-05T19:20:25.647161+00:00",
+  "seed": 3,
+  "end_reasons": {
+    "token_budget": 11,
+    "time_budget": 2,
+    "step_budget": 3,
+    "provider_error": 3,
+    "finished": 1
+  },
+  "attempts": [
+    {
+      "instance_id": "scikit-learn__scikit-learn-13497",
+      "run_id": "ff66040f-6c2f-5c55-b0ed-65b8f213684b",
+      "seed": 3,
+      "started_at": "2026-12-06T08:14:25.569604+00:00",
+      "finished_at": "2026-12-06T08:15:42.331817+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 76.762213,
+      "model_patch": "diff --git a/sklearn/feature_selection/mutual_info_.py b/sklearn/feature_selection/mutual_info_.py\nindex d5d1b7f..92dba4b 100644\n--- a/sklearn/feature_selection/mutual_info_.py\n+++ b/sklearn/feature_selection/mutual_info_.py\n@@ -247,7 +247,8 @@ def _estimate_mi(X, y, discrete_features='auto', discrete_target=False,\n     X, y = check_X_y(X, y, accept_sparse='csc', y_numeric=not discrete_target)\n     n_samples, n_features = X.shape\n \n-    if discrete_features == 'auto':\n+    if discrete_features is None or (isinstance(discrete_features, str) and\n+                                    discrete_features == 'auto'):\n         discrete_features = issparse(X)\n \n     if isinstance(discrete_features, bool):\n",
+      "model_calls": 15,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:14:36.759848+00:00",
+          "input_tokens": 730,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:14:50.839576+00:00",
+          "input_tokens": 814,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:14:53.944579+00:00",
+          "input_tokens": 5140,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:14:55.663230+00:00",
+          "input_tokens": 5199,
+          "output_tokens": 37,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:14:57.048083+00:00",
+          "input_tokens": 5473,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:14:58.613459+00:00",
+          "input_tokens": 6532,
+          "output_tokens": 34,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:00.107886+00:00",
+          "input_tokens": 9021,
+          "output_tokens": 38,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:06.103569+00:00",
+          "input_tokens": 9106,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:11.265549+00:00",
+          "input_tokens": 9208,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:15.814351+00:00",
+          "input_tokens": 9248,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:17.989003+00:00",
+          "input_tokens": 9323,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:19.997824+00:00",
+          "input_tokens": 9443,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:21.371813+00:00",
+          "input_tokens": 9518,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:22.965038+00:00",
+          "input_tokens": 9620,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:39.174454+00:00",
+          "input_tokens": 10317,
+          "output_tokens": 104,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0279005"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23987",
+      "run_id": "7b527669-e0bf-58cf-b6f1-3059e02b81bb",
+      "seed": 3,
+      "started_at": "2026-12-06T08:15:48.403421+00:00",
+      "finished_at": "2026-12-06T08:17:59.176469+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "time_budget",
+      "reason_detail": "max_wall_seconds",
+      "resume_at": null,
+      "wall_seconds": 130.773048,
+      "model_patch": "diff --git a/reproduce_bug.py b/reproduce_bug.py\nnew file mode 100644\nindex 0000000..31f569b\n--- /dev/null\n+++ b/reproduce_bug.py\n@@ -0,0 +1,9 @@\n+import matplotlib.pyplot as plt\n+import numpy as np\n+a = np.linspace(0,2*np.pi,100)\n+b = np.sin(a)\n+c = np.cos(a)\n+fig,ax = plt.subplots(1,2,figsize=(8,2),constrained_layout=False)\n+ax[0].plot(a,b)\n+ax[1].plot(a,c)\n+plt.subplots_adjust(wspace=0)\n",
+      "model_calls": 5,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:15:52.463068+00:00",
+          "input_tokens": 1115,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "unreported",
+          "started_at": "2026-12-06T08:15:55.062184+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": null,
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:16:55.868857+00:00",
+          "input_tokens": 8031,
+          "output_tokens": 138,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:17:17.568793+00:00",
+          "input_tokens": 8192,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:17:49.544239+00:00",
+          "input_tokens": 8274,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": null
+    },
+    {
+      "instance_id": "sympy__sympy-12481",
+      "run_id": "3e4ed819-896d-5015-8d44-46dc0574e049",
+      "seed": 3,
+      "started_at": "2026-12-06T08:18:16.003256+00:00",
+      "finished_at": "2026-12-06T08:20:37.771154+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "time_budget",
+      "reason_detail": "max_wall_seconds",
+      "resume_at": null,
+      "wall_seconds": 141.767898,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..32e1c76\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,6 @@\n+from sympy.combinatorics.permutations import Permutation\n+try:\n+    p = Permutation([[0,1],[0,1]])\n+    print(\"Permutation created:\", p)\n+except Exception as e:\n+    print(\"Error:\", e)\n",
+      "model_calls": 19,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:18:26.006935+00:00",
+          "input_tokens": 756,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:18:38.066555+00:00",
+          "input_tokens": 1420,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:18:54.073184+00:00",
+          "input_tokens": 1508,
+          "output_tokens": 85,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:03.334947+00:00",
+          "input_tokens": 1784,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:28.967910+00:00",
+          "input_tokens": 2304,
+          "output_tokens": 39,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:35.260507+00:00",
+          "input_tokens": 2384,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:42.890820+00:00",
+          "input_tokens": 2598,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:49.725211+00:00",
+          "input_tokens": 2739,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:54.598811+00:00",
+          "input_tokens": 2787,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:56.122674+00:00",
+          "input_tokens": 3166,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:19:57.371470+00:00",
+          "input_tokens": 5149,
+          "output_tokens": 37,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:01.525832+00:00",
+          "input_tokens": 5211,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:04.781134+00:00",
+          "input_tokens": 6509,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:12.364679+00:00",
+          "input_tokens": 6560,
+          "output_tokens": 45,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:16.370426+00:00",
+          "input_tokens": 6620,
+          "output_tokens": 45,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:17.821382+00:00",
+          "input_tokens": 6680,
+          "output_tokens": 46,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:19.158922+00:00",
+          "input_tokens": 6741,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:21.283507+00:00",
+          "input_tokens": 6797,
+          "output_tokens": 46,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:34.330142+00:00",
+          "input_tokens": 6858,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.02066875"
+    },
+    {
+      "instance_id": "sympy__sympy-15609",
+      "run_id": "deb66fa6-7796-5603-96f9-4f32b6761492",
+      "seed": 3,
+      "started_at": "2026-12-06T08:20:50.334772+00:00",
+      "finished_at": "2026-12-06T08:22:01.659549+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "step_budget",
+      "reason_detail": "max_steps",
+      "resume_at": null,
+      "wall_seconds": 71.324777,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..5039362\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,5 @@\n+from sympy import symbols, MatrixSymbol, latex\n+i, j, k = symbols(\"i j k\")\n+M = MatrixSymbol(\"M\", k, k)\n+N = MatrixSymbol(\"N\", k, k)\n+print(latex((M*N)[i, j]))\n",
+      "model_calls": 21,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:51.455030+00:00",
+          "input_tokens": 801,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:52.988469+00:00",
+          "input_tokens": 1558,
+          "output_tokens": 91,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:20:55.946155+00:00",
+          "input_tokens": 1838,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:11.924019+00:00",
+          "input_tokens": 2540,
+          "output_tokens": 88,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:27.657479+00:00",
+          "input_tokens": 2695,
+          "output_tokens": 34,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:30.003344+00:00",
+          "input_tokens": 3014,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:34.070919+00:00",
+          "input_tokens": 3158,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:36.446747+00:00",
+          "input_tokens": 3528,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:38.142279+00:00",
+          "input_tokens": 3587,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:39.974575+00:00",
+          "input_tokens": 3770,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:41.948057+00:00",
+          "input_tokens": 3831,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:43.786209+00:00",
+          "input_tokens": 3904,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:47.183577+00:00",
+          "input_tokens": 4084,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:48.897562+00:00",
+          "input_tokens": 4291,
+          "output_tokens": 32,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:51.844452+00:00",
+          "input_tokens": 4344,
+          "output_tokens": 37,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:53.642398+00:00",
+          "input_tokens": 4662,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:55.904456+00:00",
+          "input_tokens": 4726,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:57.163172+00:00",
+          "input_tokens": 4848,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:21:58.322617+00:00",
+          "input_tokens": 4898,
+          "output_tokens": 32,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:21:59.831788+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:00.284845+00:00",
+          "input_tokens": 4952,
+          "output_tokens": 37,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.01885225"
+    },
+    {
+      "instance_id": "astropy__astropy-14182",
+      "run_id": "8df1bdb2-eccd-5d0f-aa56-3a340906d073",
+      "seed": 3,
+      "started_at": "2026-12-06T08:22:10.345309+00:00",
+      "finished_at": "2026-12-06T08:23:18.800002+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 68.454693,
+      "model_patch": "diff --git a/astropy/io/ascii/rst.py b/astropy/io/ascii/rst.py\nindex abdeba8..5960bf6 100644\n--- a/astropy/io/ascii/rst.py\n+++ b/astropy/io/ascii/rst.py\n@@ -57,10 +57,38 @@ class RST(FixedWidth):\n     data_class = SimpleRSTData\n     header_class = SimpleRSTHeader\n \n-    def __init__(self):\n+    def __init__(self, header_rows=None):\n         super().__init__(delimiter_pad=None, bookend=False)\n+        if header_rows is not None:\n+            self.header.header_rows = header_rows\n+            self.data.header_rows = header_rows\n+            self.data.start_line = len(header_rows) + 2\n \n     def write(self, lines):\n         lines = super().write(lines)\n-        lines = [lines[1]] + lines + [lines[1]]\n-        return lines\n+        # If we have header rows, the lines are already formatted by FixedWidth.write\n+        # The RST format requires a separator line at the top and bottom.\n+        # FixedWidth.write already adds the separator line for the header.\n+        # We need to add the separator line at the top and bottom.\n+        \n+        # The header separator is lines[1]\n+        # The data starts after the header separator.\n+        \n+        # Actually, let's look at what FixedWidth.write does.\n+        # It adds header lines, then a position line (if position_line is not None), then data lines.\n+        \n+        # For RST, position_line is not None (it's 0 in SimpleRSTHeader).\n+        # So FixedWidth.write will add:\n+        # [header_rows]\n+        # [position_line]\n+        # [data_lines]\n+        \n+        # We need to add a separator at the top and bottom.\n+        \n+        # Wait, the original RST.write was:\n+        # lines = [lines[1]] + lines + [lines[1]]\n+        # This assumes lines[1] is the separator line.\n+        \n+        # Let's check if that still holds.\n+        \n+        return [lines[1]] + lines + [lines[1]]\ndiff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..f5cb5be\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,10 @@\n+from astropy.table import QTable\n+import astropy.units as u\n+import sys\n+from astropy.io import ascii\n+\n+tbl = QTable({'wave': [350,950]*u.nm, 'response': [0.7, 1.2]*u.count})\n+try:\n+    tbl.write(sys.stdout,  format=\"ascii.rst\", header_rows=[\"name\", \"unit\"])\n+except Exception as e:\n+    print(e)\n",
+      "model_calls": 15,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:12.272430+00:00",
+          "input_tokens": 1319,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:14.060893+00:00",
+          "input_tokens": 2123,
+          "output_tokens": 15,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:25.207679+00:00",
+          "input_tokens": 2207,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:30.312974+00:00",
+          "input_tokens": 2260,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:33.294801+00:00",
+          "input_tokens": 2752,
+          "output_tokens": 139,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:37.363159+00:00",
+          "input_tokens": 3189,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:48.379891+00:00",
+          "input_tokens": 3700,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:52.284549+00:00",
+          "input_tokens": 4578,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:22:57.157746+00:00",
+          "input_tokens": 8685,
+          "output_tokens": 502,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:03.172591+00:00",
+          "input_tokens": 9209,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:05.089978+00:00",
+          "input_tokens": 10032,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:06.531564+00:00",
+          "input_tokens": 10085,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:07.955362+00:00",
+          "input_tokens": 10127,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:09.014810+00:00",
+          "input_tokens": 10335,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:10.612709+00:00",
+          "input_tokens": 10463,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0242375"
+    },
+    {
+      "instance_id": "sympy__sympy-12419",
+      "run_id": "d35eda8f-1d2e-5c6f-9555-42ee4a2eaed1",
+      "seed": 3,
+      "started_at": "2026-12-06T08:23:21.683674+00:00",
+      "finished_at": "2026-12-06T08:24:57.969395+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 96.285721,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..884adeb\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,25 @@\n+from sympy import *\n+from sympy import Q as Query\n+\n+n = Symbol('n', integer=True, positive=True)\n+i, j = symbols('i j', integer=True)\n+M = MatrixSymbol('M', n, n)\n+\n+e = None\n+with assuming(Query.orthogonal(M)):\n+    e = refine((M.T * M).doit())\n+\n+# Correct: M.T * M is an identity matrix.\n+print(f\"e: {e}\")\n+print(f\"e[0, 0]: {e[0, 0]}, e[0, 1]: {e[0, 1]}, e[1, 0]: {e[1, 0]}, e[1, 1]: {e[1, 1]}\")\n+\n+# Correct: The output is True True\n+print(f\"ask(Query.diagonal(e)): {ask(Query.diagonal(e))}\")\n+print(f\"ask(Query.integer_elements(e)): {ask(Query.integer_elements(e))}\")\n+\n+# Correct: The sum of the diagonal elements is n\n+print(f\"Sum(e[i, i], (i, 0, n-1)).doit(): {Sum(e[i, i], (i, 0, n-1)).doit()}\")\n+\n+# So far so good\n+# Total sum of the elements is expected to be 'n' but the answer is 0!\n+print(f\"Sum(Sum(e[i, j], (i, 0, n-1)), (j, 0, n-1)).doit(): {Sum(Sum(e[i, j], (i, 0, n-1)), (j, 0, n-1)).doit()}\")\n",
+      "model_calls": 19,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:21.912465+00:00",
+          "input_tokens": 1059,
+          "output_tokens": 420,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:26.166265+00:00",
+          "input_tokens": 1502,
+          "output_tokens": 19,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:30.851324+00:00",
+          "input_tokens": 1705,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:32.124691+00:00",
+          "input_tokens": 1816,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:44.117028+00:00",
+          "input_tokens": 2337,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:45.221520+00:00",
+          "input_tokens": 2543,
+          "output_tokens": 19,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:48.032142+00:00",
+          "input_tokens": 2573,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:48.842518+00:00",
+          "input_tokens": 2610,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:50.201063+00:00",
+          "input_tokens": 2644,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:51.419147+00:00",
+          "input_tokens": 2687,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:23:52.708313+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:23:52.890712+00:00",
+          "input_tokens": 8713,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:23:54.679473+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:24:01.440867+00:00",
+          "input_tokens": 8747,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:24:09.842662+00:00",
+          "input_tokens": 8831,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:24:28.613817+00:00",
+          "input_tokens": 8950,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:24:29.687110+00:00",
+          "input_tokens": 9462,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:24:32.697564+00:00",
+          "input_tokens": 12164,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:24:42.907423+00:00",
+          "input_tokens": 19101,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0254995"
+    },
+    {
+      "instance_id": "django__django-12284",
+      "run_id": "bbdf66fb-8fd6-5e07-8806-d6316de46b44",
+      "seed": 3,
+      "started_at": "2026-12-06T08:25:01.266787+00:00",
+      "finished_at": "2026-12-06T08:26:38.329113+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 97.062326,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..50d2ee4\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,64 @@\n+import os\n+import django\n+from django.conf import settings\n+from django.db import models\n+\n+# Configure Django\n+if not settings.configured:\n+    settings.configure(\n+        DATABASES={\n+            'default': {\n+                'ENGINE': 'django.db.backends.sqlite3',\n+                'NAME': ':memory:',\n+            }\n+        },\n+        INSTALLED_APPS=[\n+            'reproduce_app',\n+        ],\n+    )\n+    django.setup()\n+\n+# Define models in a way that they can be used by the app\n+from django.apps import AppConfig, apps\n+\n+class ReproduceAppConfig(AppConfig):\n+    name = 'reproduce_app'\n+    verbose_name = 'Reproduce App'\n+\n+# We need to create a dummy app to hold the models\n+import sys\n+from types import ModuleType\n+reproduce_app = ModuleType('reproduce_app')\n+sys.modules['reproduce_app'] = reproduce_app\n+reproduce_app.__path__ = []\n+\n+class A(models.Model):\n+    foo_choice = [(\"A\",\"output1\"),(\"B\",\"output2\")]\n+    field_foo = models.CharField(max_length=254, choices=foo_choice)\n+    class Meta:\n+        abstract = True\n+        app_label = 'reproduce_app'\n+\n+class B(A):\n+    foo_choice = [(\"A\",\"output1\"),(\"B\",\"output2\"),(\"C\",\"output3\")]\n+    field_foo = models.CharField(max_length=254, choices=foo_choice)\n+    class Meta:\n+        app_label = 'reproduce_app'\n+\n+# Create tables\n+from django.core.management import call_command\n+from django.db import connection\n+with connection.schema_editor() as schema_editor:\n+    schema_editor.create_model(B)\n+\n+# Test\n+instance = B(field_foo=\"C\")\n+print(f\"field_foo: {instance.field_foo}\")\n+print(f\"get_field_foo_display: {instance.get_field_foo_display()}\")\n+\n+expected = \"output3\"\n+actual = instance.get_field_foo_display()\n+if actual == expected:\n+    print(\"SUCCESS\")\n+else:\n+    print(f\"FAILURE: Expected {expected}, got {actual}\")\n",
+      "model_calls": 15,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:01.369445+00:00",
+          "input_tokens": 921,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:02.204172+00:00",
+          "input_tokens": 2877,
+          "output_tokens": 551,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:06.231799+00:00",
+          "input_tokens": 3551,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:07.432694+00:00",
+          "input_tokens": 3653,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:17.149427+00:00",
+          "input_tokens": 4167,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:30.023931+00:00",
+          "input_tokens": 4672,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:38.766757+00:00",
+          "input_tokens": 4750,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:47.014646+00:00",
+          "input_tokens": 4913,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:25:52.659437+00:00",
+          "input_tokens": 4974,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:05.225603+00:00",
+          "input_tokens": 5033,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:11.107868+00:00",
+          "input_tokens": 5073,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:21.674718+00:00",
+          "input_tokens": 5715,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:24.573910+00:00",
+          "input_tokens": 9558,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:27.611273+00:00",
+          "input_tokens": 13596,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:37.288638+00:00",
+          "input_tokens": 13712,
+          "output_tokens": 37,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.02319975"
+    },
+    {
+      "instance_id": "django__django-11179",
+      "run_id": "a22bb280-445e-5219-a50a-bfde5ff2f5de",
+      "seed": 3,
+      "started_at": "2026-12-06T08:26:41.945011+00:00",
+      "finished_at": "2026-12-06T08:28:01.045215+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 79.100204,
+      "model_patch": "diff --git a/tests/test_delete_pk.py b/tests/test_delete_pk.py\nnew file mode 100644\nindex 0000000..0879df7\n--- /dev/null\n+++ b/tests/test_delete_pk.py\n@@ -0,0 +1,16 @@\n+from django.test import TestCase\n+from django.db import models\n+\n+class SimpleModel(models.Model):\n+    name = models.CharField(max_length=10)\n+\n+    class Meta:\n+        app_label = 'test_delete_pk'\n+\n+class DeletePkTest(TestCase):\n+    def test_delete_pk_cleared(self):\n+        obj = SimpleModel.objects.create(name=\"test\")\n+        pk = obj.pk\n+        self.assertIsNotNone(pk)\n+        obj.delete()\n+        self.assertIsNone(obj.pk)\ndiff --git a/tests/test_delete_pk/__init__.py b/tests/test_delete_pk/__init__.py\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git a/tests/test_delete_pk/models.py b/tests/test_delete_pk/models.py\nnew file mode 100644\nindex 0000000..8887ee2\n--- /dev/null\n+++ b/tests/test_delete_pk/models.py\n@@ -0,0 +1,4 @@\n+from django.db import models\n+\n+class SimpleModel(models.Model):\n+    name = models.CharField(max_length=10)\ndiff --git a/tests/test_delete_pk/tests.py b/tests/test_delete_pk/tests.py\nnew file mode 100644\nindex 0000000..5c77b8b\n--- /dev/null\n+++ b/tests/test_delete_pk/tests.py\n@@ -0,0 +1,10 @@\n+from django.test import TestCase\n+from .models import SimpleModel\n+\n+class DeletePkTest(TestCase):\n+    def test_delete_pk_cleared(self):\n+        obj = SimpleModel.objects.create(name=\"test\")\n+        pk = obj.pk\n+        self.assertIsNotNone(pk)\n+        obj.delete()\n+        self.assertIsNone(obj.pk)\n",
+      "model_calls": 12,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:42.062402+00:00",
+          "input_tokens": 732,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:43.133576+00:00",
+          "input_tokens": 6305,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:45.356233+00:00",
+          "input_tokens": 6345,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:46.695881+00:00",
+          "input_tokens": 9818,
+          "output_tokens": 157,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:49.138230+00:00",
+          "input_tokens": 9986,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:26:54.177125+00:00",
+          "input_tokens": 10056,
+          "output_tokens": 190,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:27:02.626864+00:00",
+          "input_tokens": 10257,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:27:10.695407+00:00",
+          "input_tokens": 10342,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:27:20.204088+00:00",
+          "input_tokens": 10499,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:27:39.089631+00:00",
+          "input_tokens": 11009,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:27:40.462736+00:00",
+          "input_tokens": 11094,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:27:50.403072+00:00",
+          "input_tokens": 11196,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.02784725"
+    },
+    {
+      "instance_id": "django__django-14017",
+      "run_id": "9330d4cc-3af8-5135-8a5b-d581952bcf3c",
+      "seed": 3,
+      "started_at": "2026-12-06T08:28:05.455668+00:00",
+      "finished_at": "2026-12-06T08:29:39.984221+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "step_budget",
+      "reason_detail": "max_steps",
+      "resume_at": null,
+      "wall_seconds": 94.528553,
+      "model_patch": "diff --git a/django/db/models/query_utils.py b/django/db/models/query_utils.py\nindex c957ffa..e96a7e8 100644\n--- a/django/db/models/query_utils.py\n+++ b/django/db/models/query_utils.py\n@@ -12,6 +12,7 @@ from collections import namedtuple\n from django.core.exceptions import FieldError\n from django.db.models.constants import LOOKUP_SEP\n from django.utils import tree\n+from django.db.models.expressions import Exists\n \n # PathInfo is used when converting lookups (fk__somecol). The contents\n # describe the relation in Model terms (model Options and Fields for both\n@@ -41,6 +42,12 @@ class Q(tree.Node):\n \n     def _combine(self, other, conn):\n         if not isinstance(other, Q):\n+            if isinstance(other, Exists):\n+                obj = type(self)()\n+                obj.connector = conn\n+                obj.add(self, conn)\n+                obj.add(other, conn)\n+                return obj\n             raise TypeError(other)\n \n         # If the other Q() is empty, ignore it and just use `self`.\ndiff --git a/patch_query_utils.py b/patch_query_utils.py\nnew file mode 100644\nindex 0000000..8855512\n--- /dev/null\n+++ b/patch_query_utils.py\n@@ -0,0 +1,29 @@\n+import sys\n+\n+with open('django/db/models/query_utils.py', 'r') as f:\n+    content = f.read()\n+\n+# Add the import\n+import_str = \"from django.db.models.expressions import Exists\"\n+if import_str not in content:\n+    content = content.replace(\"from django.utils import tree\", \"from django.utils import tree\\nfrom django.db.models.expressions import Exists\")\n+\n+# Modify _combine\n+old_combine = \"\"\"    def _combine(self, other, conn):\n+        if not isinstance(other, Q):\n+            raise TypeError(other)\"\"\"\n+\n+new_combine = \"\"\"    def _combine(self, other, conn):\n+        if not isinstance(other, Q):\n+            if isinstance(other, Exists):\n+                obj = type(self)()\n+                obj.connector = conn\n+                obj.add(self, conn)\n+                obj.add(other, conn)\n+                return obj\n+            raise TypeError(other)\"\"\"\n+\n+content = content.replace(old_combine, new_combine)\n+\n+with open('django/db/models/query_utils.py', 'w') as f:\n+    f.write(content)\ndiff --git a/reproduce_app/__init__.py b/reproduce_app/__init__.py\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git a/reproduce_app/models.py b/reproduce_app/models.py\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..367708b\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,42 @@\n+import os\n+import django\n+from django.conf import settings\n+from django.db import models\n+from django.db.models import Q, Exists, OuterRef\n+\n+# Configure settings\n+if not settings.configured:\n+    settings.configure(\n+        DATABASES={\n+            'default': {\n+                'ENGINE': 'django.db.backends.sqlite3',\n+                'NAME': ':memory:',\n+            }\n+        },\n+        INSTALLED_APPS=[\n+            'reproduce_app',\n+        ],\n+    )\n+    django.setup()\n+\n+# Define a model\n+class Product(models.Model):\n+    name = models.CharField(max_length=100)\n+\n+    class Meta:\n+        app_label = 'reproduce_app'\n+\n+# Reproduce the issue\n+try:\n+    print(\"Testing Exists(...) & Q()...\")\n+    print(Exists(Product.objects.all()) & Q())\n+    print(\"Success!\")\n+except Exception as e:\n+    print(f\"Failed: {e}\")\n+\n+try:\n+    print(\"Testing Q() & Exists(...)...\")\n+    print(Q() & Exists(Product.objects.all()))\n+    print(\"Success!\")\n+except Exception as e:\n+    print(f\"Failed: {e}\")\n",
+      "model_calls": 20,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:05.592913+00:00",
+          "input_tokens": 1098,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:06.561144+00:00",
+          "input_tokens": 3041,
+          "output_tokens": 352,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:13.319268+00:00",
+          "input_tokens": 3516,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:14.363495+00:00",
+          "input_tokens": 3618,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:18.857259+00:00",
+          "input_tokens": 3698,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:31.826139+00:00",
+          "input_tokens": 4199,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:33.269015+00:00",
+          "input_tokens": 4248,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:34.236081+00:00",
+          "input_tokens": 4589,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:35.560051+00:00",
+          "input_tokens": 4645,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:36.643428+00:00",
+          "input_tokens": 4898,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:37.732077+00:00",
+          "input_tokens": 5077,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:40.949432+00:00",
+          "input_tokens": 5368,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:46.628847+00:00",
+          "input_tokens": 5416,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:28:54.606016+00:00",
+          "input_tokens": 5638,
+          "output_tokens": 34,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:00.699102+00:00",
+          "input_tokens": 5697,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:05.338474+00:00",
+          "input_tokens": 5878,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:12.360965+00:00",
+          "input_tokens": 5932,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:21.373253+00:00",
+          "input_tokens": 6074,
+          "output_tokens": 38,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:30.091547+00:00",
+          "input_tokens": 6127,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:33.265410+00:00",
+          "input_tokens": 6347,
+          "output_tokens": 307,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.025636"
+    },
+    {
+      "instance_id": "sympy__sympy-22840",
+      "run_id": "08136fc1-42df-5d54-b36b-f6339dc9aa9c",
+      "seed": 3,
+      "started_at": "2026-12-06T08:29:43.293871+00:00",
+      "finished_at": "2026-12-06T08:31:17.869602+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 94.575731,
+      "model_patch": "",
+      "model_calls": 18,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:43.456837+00:00",
+          "input_tokens": 2967,
+          "output_tokens": 397,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:44.966133+00:00",
+          "input_tokens": 3446,
+          "output_tokens": 42,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:46.170472+00:00",
+          "input_tokens": 3566,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:47.466715+00:00",
+          "input_tokens": 3646,
+          "output_tokens": 47,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:48.708447+00:00",
+          "input_tokens": 4202,
+          "output_tokens": 52,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:49.985225+00:00",
+          "input_tokens": 4289,
+          "output_tokens": 48,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:53.043972+00:00",
+          "input_tokens": 5457,
+          "output_tokens": 51,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:29:57.616755+00:00",
+          "input_tokens": 6435,
+          "output_tokens": 52,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:04.958883+00:00",
+          "input_tokens": 6525,
+          "output_tokens": 45,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:09.533316+00:00",
+          "input_tokens": 7299,
+          "output_tokens": 44,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:16.625387+00:00",
+          "input_tokens": 7359,
+          "output_tokens": 48,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:25.839467+00:00",
+          "input_tokens": 7494,
+          "output_tokens": 49,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:31.169891+00:00",
+          "input_tokens": 7563,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:36.240622+00:00",
+          "input_tokens": 7661,
+          "output_tokens": 49,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:43.062378+00:00",
+          "input_tokens": 7958,
+          "output_tokens": 56,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:30:51.952156+00:00",
+          "input_tokens": 8185,
+          "output_tokens": 59,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:08.222922+00:00",
+          "input_tokens": 8904,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:13.500487+00:00",
+          "input_tokens": 8965,
+          "output_tokens": 290,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.03013425"
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14894",
+      "run_id": "c234d131-80f8-58f4-96a6-e460ec64275b",
+      "seed": 3,
+      "started_at": "2026-12-06T08:31:21.747406+00:00",
+      "finished_at": "2026-12-06T08:32:57.557250+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 95.809844,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..f47fa7c\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,19 @@\n+import numpy as np\n+import scipy\n+import sklearn\n+from sklearn.svm import SVR\n+x_train = np.array([[0, 1, 0, 0],\n+[0, 0, 0, 1],\n+[0, 0, 1, 0],\n+[0, 0, 0, 1]])\n+y_train = np.array([0.04, 0.04, 0.10, 0.16])\n+model = SVR(C=316.227766017, cache_size=200, coef0=0.0, degree=3, epsilon=0.1,\n+  \t    gamma=1.0, kernel='linear', max_iter=15000,\n+  \t    shrinking=True, tol=0.001, verbose=False)\n+# dense x_train has no error\n+model.fit(x_train, y_train)\n+\n+# convert to sparse\n+xtrain= scipy.sparse.csr_matrix(x_train)\n+model.fit(xtrain, y_train)\n+print(\"Success!\")\n",
+      "model_calls": 15,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:21.873603+00:00",
+          "input_tokens": 1408,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:22.822120+00:00",
+          "input_tokens": 7027,
+          "output_tokens": 292,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:24.616329+00:00",
+          "input_tokens": 7342,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:26.074787+00:00",
+          "input_tokens": 7422,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:42.476942+00:00",
+          "input_tokens": 7939,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:43.555318+00:00",
+          "input_tokens": 8341,
+          "output_tokens": 23,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:45.230737+00:00",
+          "input_tokens": 8430,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:31:51.925192+00:00",
+          "input_tokens": 8519,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:32:01.291979+00:00",
+          "input_tokens": 9140,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "unreported",
+          "started_at": "2026-12-06T08:32:08.681152+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": null,
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:32:15.974787+00:00",
+          "input_tokens": 9241,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:32:23.229943+00:00",
+          "input_tokens": 9386,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:32:30.776328+00:00",
+          "input_tokens": 9619,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:32:39.112379+00:00",
+          "input_tokens": 9751,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:32:47.845599+00:00",
+          "input_tokens": 9982,
+          "output_tokens": 468,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": null
+    },
+    {
+      "instance_id": "django__django-13158",
+      "run_id": "eab1e066-d7ef-5482-b0f4-db2aba9322ef",
+      "seed": 3,
+      "started_at": "2026-12-06T08:33:00.910352+00:00",
+      "finished_at": "2026-12-06T08:34:21.410375+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 80.500023,
+      "model_patch": "diff --git a/django/utils/version.py b/django/utils/version.py\nindex 4b26586..4d2d7ad 100644\n--- a/django/utils/version.py\n+++ b/django/utils/version.py\n@@ -3,7 +3,6 @@ import functools\n import os\n import subprocess\n import sys\n-from distutils.version import LooseVersion\n \n # Private, stable API for detecting the Python version. PYXY means \"Python X.Y\n # or later\". So that third-party apps can use these values, each constant\n@@ -95,10 +94,6 @@ def get_version_tuple(version):\n     Return a tuple of version numbers (e.g. (1, 2, 3)) from the version\n     string (e.g. '1.2.3').\n     \"\"\"\n-    loose_version = LooseVersion(version)\n-    version_numbers = []\n-    for item in loose_version.version:\n-        if not isinstance(item, int):\n-            break\n-        version_numbers.append(item)\n-    return tuple(version_numbers)\n+    from packaging.version import Version\n+    v = Version(version)\n+    return v.release\ndiff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..9842ded\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,72 @@\n+import os\n+import django\n+from django.conf import settings\n+from django.db import models\n+from django import forms\n+from django.core.management import call_command\n+\n+# Configure settings\n+if not settings.configured:\n+    settings.configure(\n+        DATABASES={\n+            'default': {\n+                'ENGINE': 'django.db.backends.sqlite3',\n+                'NAME': ':memory:',\n+            }\n+        },\n+        INSTALLED_APPS=[\n+            'reproduce_app',\n+        ],\n+        SECRET_KEY='secret',\n+    )\n+    django.setup()\n+\n+# Define models\n+class Publication(models.Model):\n+    name = models.CharField(max_length=100)\n+    def __str__(self):\n+        return self.name\n+\n+class Article(models.Model):\n+    publications = models.ManyToManyField(to=Publication, blank=True)\n+\n+# Create a dummy app\n+os.makedirs('reproduce_app', exist_ok=True)\n+with open('reproduce_app/__init__.py', 'w') as f:\n+    pass\n+with open('reproduce_app/models.py', 'w') as f:\n+    f.write(\"from django.db import models\\n\")\n+    f.write(\"class Publication(models.Model):\\n\")\n+    f.write(\"    name = models.CharField(max_length=100)\\n\")\n+    f.write(\"class Article(models.Model):\\n\")\n+    f.write(\"    publications = models.ManyToManyField(to=Publication, blank=True)\\n\")\n+\n+# Run migrations\n+from django.core.management import call_command\n+call_command('migrate', verbosity=0)\n+\n+# Create data\n+p1 = Publication.objects.create(name='P1')\n+p2 = Publication.objects.create(name='P2')\n+p3 = Publication.objects.create(name='P3')\n+p4 = Publication.objects.create(name='P4')\n+p5 = Publication.objects.create(name='P5')\n+p6 = Publication.objects.create(name='P6')\n+p7 = Publication.objects.create(name='P7')\n+\n+# Define form\n+class ArticleForm(forms.ModelForm):\n+    publications = forms.ModelMultipleChoiceField(\n+        Publication.objects.filter(id__lt=2).union(\n+            Publication.objects.filter(id__gt=5)\n+        ),\n+        required=False,\n+    )\n+    class Meta:\n+        model = Article\n+        fields = [\"publications\"]\n+\n+# Test\n+form = ArticleForm(data={})\n+print(f\"Form is valid: {form.is_valid()}\")\n+print(f\"Form cleaned data: {form.cleaned_data}\")\n",
+      "model_calls": 16,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:33:01.035923+00:00",
+          "input_tokens": 973,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:33:52.619135+00:00",
+          "input_tokens": 2915,
+          "output_tokens": 646,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:33:55.547589+00:00",
+          "input_tokens": 3684,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:33:57.141936+00:00",
+          "input_tokens": 3762,
+          "output_tokens": 40,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:07.092585+00:00",
+          "input_tokens": 4334,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:07.913828+00:00",
+          "input_tokens": 4435,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:08.863887+00:00",
+          "input_tokens": 4538,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:09.711250+00:00",
+          "input_tokens": 5531,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:11.378177+00:00",
+          "input_tokens": 5611,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:12.696587+00:00",
+          "input_tokens": 5657,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:13.516999+00:00",
+          "input_tokens": 6663,
+          "output_tokens": 952,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:16.144655+00:00",
+          "input_tokens": 7641,
+          "output_tokens": 21,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:17.229167+00:00",
+          "input_tokens": 7835,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:18.104716+00:00",
+          "input_tokens": 7938,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:19.552508+00:00",
+          "input_tokens": 7998,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:20.552132+00:00",
+          "input_tokens": 8101,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0248845"
+    },
+    {
+      "instance_id": "django__django-13315",
+      "run_id": "8098413e-9d79-5875-a9a1-a447a176cd3e",
+      "seed": 3,
+      "started_at": "2026-12-06T08:34:25.312194+00:00",
+      "finished_at": "2026-12-06T08:34:50.132904+00:00",
+      "status": "failed",
+      "end_reason": "provider_error",
+      "reason_detail": "provider",
+      "resume_at": null,
+      "wall_seconds": 24.82071,
+      "model_patch": "diff --git a/reproduce_app/__init__.py b/reproduce_app/__init__.py\nnew file mode 100644\nindex 0000000..e69de29\ndiff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..ba95398\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,66 @@\n+import os\n+import django\n+from django.conf import settings\n+from django.db import models\n+from django.forms import ModelForm\n+from django.apps import apps\n+\n+# Configure settings\n+if not settings.configured:\n+    settings.configure(\n+        DATABASES={\n+            'default': {\n+                'ENGINE': 'django.db.backends.sqlite3',\n+                'NAME': ':memory:',\n+            }\n+        },\n+        INSTALLED_APPS=[\n+            'reproduce_app',\n+        ],\n+    )\n+    django.setup()\n+\n+# Define models\n+class Target(models.Model):\n+    name = models.CharField(max_length=100)\n+    class Meta:\n+        app_label = 'reproduce_app'\n+\n+class Related(models.Model):\n+    name = models.CharField(max_length=100)\n+    target = models.ForeignKey(Target, on_delete=models.CASCADE)\n+    class Meta:\n+        app_label = 'reproduce_app'\n+\n+class Source(models.Model):\n+    related = models.ForeignKey(\n+        Related,\n+        on_delete=models.CASCADE,\n+        limit_choices_to={'target__name': 'foo'}\n+    )\n+    class Meta:\n+        app_label = 'reproduce_app'\n+\n+# Create tables\n+from django.db import connection\n+with connection.schema_editor() as schema_editor:\n+    schema_editor.create_model(Target)\n+    schema_editor.create_model(Related)\n+    schema_editor.create_model(Source)\n+\n+# Create data\n+t = Target.objects.create(name='foo')\n+r1 = Related.objects.create(name='r1', target=t)\n+r2 = Related.objects.create(name='r2', target=t)\n+\n+# Check formfield queryset\n+class SourceForm(ModelForm):\n+    class Meta:\n+        model = Source\n+        fields = '__all__'\n+\n+form = SourceForm()\n+queryset = form.fields['related'].queryset\n+print(f\"Queryset SQL: {queryset.query}\")\n+print(f\"Queryset count: {queryset.count()}\")\n+print(f\"Queryset items: {list(queryset)}\")\n",
+      "model_calls": 9,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:25.459871+00:00",
+          "input_tokens": 722,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:26.360823+00:00",
+          "input_tokens": 2664,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:32.613383+00:00",
+          "input_tokens": 2741,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:33.887110+00:00",
+          "input_tokens": 3205,
+          "output_tokens": 659,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:36.492672+00:00",
+          "input_tokens": 3875,
+          "output_tokens": 526,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:34:40.150011+00:00",
+          "input_tokens": 4524,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:42.566917+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:43.190034+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:46.527847+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.00637225"
+    },
+    {
+      "instance_id": "django__django-16229",
+      "run_id": "360c294e-4fbe-5ab1-ab77-11d6449db827",
+      "seed": 3,
+      "started_at": "2026-12-06T08:34:54.207823+00:00",
+      "finished_at": "2026-12-06T08:34:56.127757+00:00",
+      "status": "failed",
+      "end_reason": "provider_error",
+      "reason_detail": "provider",
+      "resume_at": null,
+      "wall_seconds": 1.919934,
+      "model_patch": "",
+      "model_calls": 3,
+      "requests": [
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:54.476781+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:55.058652+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:56.014280+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.00"
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8721",
+      "run_id": "4d5a8724-fc38-5f1f-9235-ec34cc075cd9",
+      "seed": 3,
+      "started_at": "2026-12-06T08:34:57.870461+00:00",
+      "finished_at": "2026-12-06T08:34:59.530497+00:00",
+      "status": "failed",
+      "end_reason": "provider_error",
+      "reason_detail": "provider",
+      "resume_at": null,
+      "wall_seconds": 1.660036,
+      "model_patch": "",
+      "model_calls": 3,
+      "requests": [
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:57.969060+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:58.221457+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "rejected",
+          "started_at": "2026-12-06T08:34:59.379178+00:00",
+          "input_tokens": null,
+          "output_tokens": null,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.00"
+    },
+    {
+      "instance_id": "sympy__sympy-15011",
+      "run_id": "c92a90b9-d5a4-52fd-ab6e-f0eb3ffc2067",
+      "seed": 3,
+      "started_at": "2026-12-06T08:35:01.673432+00:00",
+      "finished_at": "2026-12-06T08:36:40.410492+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 98.73706,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..8d9ca3a\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,15 @@\n+import sympy as sy\n+try:\n+    curlyv = sy.MatrixSymbol(\"{v}\", 2, 1)\n+    print(\"Attempting lambdify with curlyv...\")\n+    curlyVectorId = sy.lambdify(curlyv, curlyv)\n+    print(\"Success!\")\n+except Exception as e:\n+    print(f\"Failed: {e}\")\n+\n+try:\n+    print(\"Attempting lambdify with curlyv and dummify=True...\")\n+    curlyVectorIdDummified = sy.lambdify(curlyv, curlyv, dummify=True)\n+    print(\"Success!\")\n+except Exception as e:\n+    print(f\"Failed: {e}\")\n",
+      "model_calls": 19,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:01.814979+00:00",
+          "input_tokens": 911,
+          "output_tokens": 185,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:03.115159+00:00",
+          "input_tokens": 1280,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:12.743939+00:00",
+          "input_tokens": 1980,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:13.606789+00:00",
+          "input_tokens": 2104,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:15.059767+00:00",
+          "input_tokens": 2137,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:17.764748+00:00",
+          "input_tokens": 2345,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:22.337587+00:00",
+          "input_tokens": 3039,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:24.022153+00:00",
+          "input_tokens": 3083,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:28.193513+00:00",
+          "input_tokens": 4169,
+          "output_tokens": 40,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:32.269423+00:00",
+          "input_tokens": 4501,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:36.125973+00:00",
+          "input_tokens": 4557,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:40.429129+00:00",
+          "input_tokens": 5215,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:44.988608+00:00",
+          "input_tokens": 5710,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:48.559607+00:00",
+          "input_tokens": 5754,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:52.238277+00:00",
+          "input_tokens": 11153,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:35:57.032432+00:00",
+          "input_tokens": 11234,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:07.917760+00:00",
+          "input_tokens": 11454,
+          "output_tokens": 33,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:18.485229+00:00",
+          "input_tokens": 11510,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:29.376086+00:00",
+          "input_tokens": 11594,
+          "output_tokens": 32,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.027041"
+    },
+    {
+      "instance_id": "django__django-13660",
+      "run_id": "4f27ee3d-772c-533d-91f8-7cb3ca76b825",
+      "seed": 3,
+      "started_at": "2026-12-06T08:36:43.940221+00:00",
+      "finished_at": "2026-12-06T08:37:54.648649+00:00",
+      "status": "completed",
+      "end_reason": "finished",
+      "reason_detail": null,
+      "resume_at": null,
+      "wall_seconds": 70.708428,
+      "model_patch": "diff --git a/django/core/management/commands/shell.py b/django/core/management/commands/shell.py\nindex 2b306a5..571d120 100644\n--- a/django/core/management/commands/shell.py\n+++ b/django/core/management/commands/shell.py\n@@ -84,13 +84,13 @@ class Command(BaseCommand):\n     def handle(self, **options):\n         # Execute the command and exit.\n         if options['command']:\n-            exec(options['command'])\n+            exec(options['command'], {})\n             return\n \n         # Execute stdin if it has anything to read and exit.\n         # Not supported on Windows due to select.select() limitations.\n         if sys.platform != 'win32' and not sys.stdin.isatty() and select.select([sys.stdin], [], [], 0)[0]:\n-            exec(sys.stdin.read())\n+            exec(sys.stdin.read(), {})\n             return\n \n         available_shells = [options['interface']] if options['interface'] else self.shells\ndiff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..84261f6\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,11 @@\n+import django\n+from django.core.management import execute_from_command_line\n+import sys\n+\n+# Simulate the command line arguments\n+sys.argv = ['manage.py', 'shell', '-c', 'import django; def f(): print(django.__version__); f()']\n+\n+try:\n+    execute_from_command_line(sys.argv)\n+except Exception as e:\n+    print(e)\n",
+      "model_calls": 14,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:44.052080+00:00",
+          "input_tokens": 1408,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:48.146202+00:00",
+          "input_tokens": 3350,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:49.777005+00:00",
+          "input_tokens": 3401,
+          "output_tokens": 30,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:51.027799+00:00",
+          "input_tokens": 4404,
+          "output_tokens": 122,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:52.201657+00:00",
+          "input_tokens": 4649,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:36:55.429546+00:00",
+          "input_tokens": 4751,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:00.116626+00:00",
+          "input_tokens": 4902,
+          "output_tokens": 29,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:05.016106+00:00",
+          "input_tokens": 4982,
+          "output_tokens": 73,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:18.004663+00:00",
+          "input_tokens": 5066,
+          "output_tokens": 258,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:19.550151+00:00",
+          "input_tokens": 5347,
+          "output_tokens": 49,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:24.805949+00:00",
+          "input_tokens": 5525,
+          "output_tokens": 62,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:27.234700+00:00",
+          "input_tokens": 5598,
+          "output_tokens": 49,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:37.604679+00:00",
+          "input_tokens": 5698,
+          "output_tokens": 38,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:37:38.570887+00:00",
+          "input_tokens": 5747,
+          "output_tokens": 201,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0177415"
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25311",
+      "run_id": "032460a8-0654-5a32-9a29-0ad35c25c1ac",
+      "seed": 3,
+      "started_at": "2026-12-06T08:38:00.099610+00:00",
+      "finished_at": "2026-12-06T08:38:39.899700+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 39.80009,
+      "model_patch": "diff --git a/reproduce_bug.py b/reproduce_bug.py\nnew file mode 100644\nindex 0000000..6e8ca5c\n--- /dev/null\n+++ b/reproduce_bug.py\n@@ -0,0 +1,19 @@\n+import matplotlib.pyplot as plt\n+import pickle\n+\n+fig = plt.figure()\n+ax = fig.add_subplot(111)\n+\n+time=[0,1,2,3,4]\n+speed=[40,43,45,47,48]\n+\n+ax.plot(time,speed,label=\"speed\")\n+\n+leg=ax.legend()\n+leg.set_draggable(True) #pickling works after removing this line \n+\n+try:\n+    pickle.dumps(fig)\n+    print(\"Pickling successful\")\n+except Exception as e:\n+    print(f\"Pickling failed: {e}\")\n",
+      "model_calls": 8,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:00.259448+00:00",
+          "input_tokens": 994,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:01.260432+00:00",
+          "input_tokens": 8163,
+          "output_tokens": 167,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:03.007816+00:00",
+          "input_tokens": 8353,
+          "output_tokens": 20,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:04.036267+00:00",
+          "input_tokens": 8435,
+          "output_tokens": 18,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:18.769688+00:00",
+          "input_tokens": 9139,
+          "output_tokens": 16,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:22.277483+00:00",
+          "input_tokens": 9220,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:23.377277+00:00",
+          "input_tokens": 13483,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:25.009910+00:00",
+          "input_tokens": 17746,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.01935575"
+    },
+    {
+      "instance_id": "django__django-16910",
+      "run_id": "18ea34da-78eb-5415-b17f-653b794f1014",
+      "seed": 3,
+      "started_at": "2026-12-06T08:38:43.139612+00:00",
+      "finished_at": "2026-12-06T08:40:24.767653+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "step_budget",
+      "reason_detail": "max_steps",
+      "resume_at": null,
+      "wall_seconds": 101.628041,
+      "model_patch": "diff --git a/tests/test_issue_repro.py b/tests/test_issue_repro.py\nnew file mode 100644\nindex 0000000..1f54024\n--- /dev/null\n+++ b/tests/test_issue_repro.py\n@@ -0,0 +1,29 @@\n+from django.db import models\n+from django.test import TestCase\n+\n+class Main(models.Model):\n+    main_field_1 = models.CharField(blank=True, max_length=45)\n+    main_field_2 = models.CharField(blank=True, max_length=45)\n+    main_field_3 = models.CharField(blank=True, max_length=45)\n+\n+    class Meta:\n+        app_label = 'test_issue_repro'\n+\n+class Secondary(models.Model):\n+    main = models.OneToOneField(Main, primary_key=True, related_name='secondary', on_delete=models.CASCADE)\n+    secondary_field_1 = models.CharField(blank=True, max_length=45)\n+    secondary_field_2 = models.CharField(blank=True, max_length=45)\n+    secondary_field_3 = models.CharField(blank=True, max_length=45)\n+\n+    class Meta:\n+        app_label = 'test_issue_repro'\n+\n+class TestIssueRepro(TestCase):\n+    def test_only_with_select_related_on_reverse_onetoone(self):\n+        qs = Main.objects.select_related('secondary').only('main_field_1', 'secondary__secondary_field_1')\n+        sql = str(qs.query)\n+        \n+        # Check if secondary_field_2 and secondary_field_3 are in the SQL\n+        self.assertNotIn('bugtest_secondary\".\"secondary_field_2', sql)\n+        self.assertNotIn('bugtest_secondary\".\"secondary_field_3', sql)\n+        self.assertIn('bugtest_secondary\".\"secondary_field_1', sql)\ndiff --git a/tests/test_issue_repro_settings.py b/tests/test_issue_repro_settings.py\nnew file mode 100644\nindex 0000000..25bfa8e\n--- /dev/null\n+++ b/tests/test_issue_repro_settings.py\n@@ -0,0 +1,8 @@\n+SECRET_KEY = 'secret'\n+INSTALLED_APPS = ['test_issue_repro']\n+DATABASES = {\n+    'default': {\n+        'ENGINE': 'django.db.backends.sqlite3',\n+        'NAME': ':memory:',\n+    }\n+}\n",
+      "model_calls": 20,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:43.242172+00:00",
+          "input_tokens": 1163,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:47.949954+00:00",
+          "input_tokens": 3130,
+          "output_tokens": 423,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:53.340174+00:00",
+          "input_tokens": 3564,
+          "output_tokens": 94,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:38:54.416513+00:00",
+          "input_tokens": 3669,
+          "output_tokens": 52,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:00.006673+00:00",
+          "input_tokens": 3872,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:09.337035+00:00",
+          "input_tokens": 4413,
+          "output_tokens": 39,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:10.585643+00:00",
+          "input_tokens": 4499,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:11.574546+00:00",
+          "input_tokens": 4602,
+          "output_tokens": 32,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:12.670745+00:00",
+          "input_tokens": 4663,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:14.032963+00:00",
+          "input_tokens": 4709,
+          "output_tokens": 37,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:15.778766+00:00",
+          "input_tokens": 4759,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:20.458336+00:00",
+          "input_tokens": 4798,
+          "output_tokens": 24,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:26.381998+00:00",
+          "input_tokens": 6777,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:32.204816+00:00",
+          "input_tokens": 6838,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:38.959066+00:00",
+          "input_tokens": 6905,
+          "output_tokens": 38,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:45.771408+00:00",
+          "input_tokens": 7212,
+          "output_tokens": 31,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:39:53.048158+00:00",
+          "input_tokens": 7488,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:00.472976+00:00",
+          "input_tokens": 7552,
+          "output_tokens": 40,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:08.315822+00:00",
+          "input_tokens": 7875,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:16.539383+00:00",
+          "input_tokens": 7926,
+          "output_tokens": 36,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.0282835"
+    },
+    {
+      "instance_id": "sympy__sympy-13915",
+      "run_id": "40352049-02f6-5e09-9d3e-678aa9c8d3e9",
+      "seed": 3,
+      "started_at": "2026-12-06T08:40:27.274530+00:00",
+      "finished_at": "2026-12-06T08:41:43.333946+00:00",
+      "status": "budget_exceeded",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "wall_seconds": 76.059416,
+      "model_patch": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..2f019e9\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,9 @@\n+from sympy import *\n+a,b = symbols('a,b')\n+r = (1/(a+b) + 1/(a-b))/(1/(a+b) - 1/(a-b))\n+print(f\"r: {r}\")\n+try:\n+    result = r.subs(b,a)\n+    print(f\"r.subs(b,a): {result}\")\n+except Exception as e:\n+    print(f\"r.subs(b,a) failed: {e}\")\n",
+      "model_calls": 11,
+      "requests": [
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:27.386143+00:00",
+          "input_tokens": 936,
+          "output_tokens": 17,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:28.547319+00:00",
+          "input_tokens": 6905,
+          "output_tokens": 148,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:31.425104+00:00",
+          "input_tokens": 7237,
+          "output_tokens": 26,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:46.325639+00:00",
+          "input_tokens": 7935,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:47.649631+00:00",
+          "input_tokens": 7968,
+          "output_tokens": 27,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:48.921219+00:00",
+          "input_tokens": 8032,
+          "output_tokens": 28,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:40:55.394268+00:00",
+          "input_tokens": 8135,
+          "output_tokens": 32,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:41:01.989752+00:00",
+          "input_tokens": 8196,
+          "output_tokens": 22,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:41:09.163941+00:00",
+          "input_tokens": 14217,
+          "output_tokens": 25,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:41:19.582744+00:00",
+          "input_tokens": 14273,
+          "output_tokens": 34,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        },
+        {
+          "status": "reported",
+          "started_at": "2026-12-06T08:41:30.891603+00:00",
+          "input_tokens": 15697,
+          "output_tokens": 35,
+          "cost_usd": "0",
+          "ceiling_usd": "0"
+        }
+      ],
+      "cost_usd": "0",
+      "unreported_cost_ceiling_usd": "0",
+      "list_price_equivalent_usd": "0.02550675"
+    }
+  ]
+}

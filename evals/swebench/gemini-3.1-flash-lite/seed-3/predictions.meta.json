@@ -1,0 +1,186 @@
+{
+  "model": "gemini-3.1-flash-lite",
+  "seed": 3,
+  "attempts": [
+    {
+      "instance_id": "scikit-learn__scikit-learn-13497",
+      "run_id": "ff66040f-6c2f-5c55-b0ed-65b8f213684b",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 705,
+      "included": true
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-23987",
+      "run_id": "7b527669-e0bf-58cf-b6f1-3059e02b81bb",
+      "end_reason": "time_budget",
+      "reason_detail": "max_wall_seconds",
+      "resume_at": null,
+      "patch_bytes": 393,
+      "included": true
+    },
+    {
+      "instance_id": "sympy__sympy-12481",
+      "run_id": "3e4ed819-896d-5015-8d44-46dc0574e049",
+      "end_reason": "time_budget",
+      "reason_detail": "max_wall_seconds",
+      "resume_at": null,
+      "patch_bytes": 338,
+      "included": true
+    },
+    {
+      "instance_id": "sympy__sympy-15609",
+      "run_id": "deb66fa6-7796-5603-96f9-4f32b6761492",
+      "end_reason": "step_budget",
+      "reason_detail": "max_steps",
+      "resume_at": null,
+      "patch_bytes": 313,
+      "included": true
+    },
+    {
+      "instance_id": "astropy__astropy-14182",
+      "run_id": "8df1bdb2-eccd-5d0f-aa56-3a340906d073",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 2319,
+      "included": true
+    },
+    {
+      "instance_id": "sympy__sympy-12419",
+      "run_id": "d35eda8f-1d2e-5c6f-9555-42ee4a2eaed1",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 1068,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-12284",
+      "run_id": "bbdf66fb-8fd6-5e07-8806-d6316de46b44",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 1955,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-11179",
+      "run_id": "a22bb280-445e-5219-a50a-bfde5ff2f5de",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 1523,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-14017",
+      "run_id": "9330d4cc-3af8-5135-8a5b-d581952bcf3c",
+      "end_reason": "step_budget",
+      "reason_detail": "max_steps",
+      "resume_at": null,
+      "patch_bytes": 3539,
+      "included": true
+    },
+    {
+      "instance_id": "sympy__sympy-22840",
+      "run_id": "08136fc1-42df-5d54-b36b-f6339dc9aa9c",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 0,
+      "included": true
+    },
+    {
+      "instance_id": "scikit-learn__scikit-learn-14894",
+      "run_id": "c234d131-80f8-58f4-96a6-e460ec64275b",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 712,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-13158",
+      "run_id": "eab1e066-d7ef-5482-b0f4-db2aba9322ef",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 3230,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-13315",
+      "run_id": "8098413e-9d79-5875-a9a1-a447a176cd3e",
+      "end_reason": "provider_error",
+      "reason_detail": "provider",
+      "resume_at": null,
+      "patch_bytes": 2043,
+      "included": false
+    },
+    {
+      "instance_id": "django__django-16229",
+      "run_id": "360c294e-4fbe-5ab1-ab77-11d6449db827",
+      "end_reason": "provider_error",
+      "reason_detail": "provider",
+      "resume_at": null,
+      "patch_bytes": 0,
+      "included": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8721",
+      "run_id": "4d5a8724-fc38-5f1f-9235-ec34cc075cd9",
+      "end_reason": "provider_error",
+      "reason_detail": "provider",
+      "resume_at": null,
+      "patch_bytes": 0,
+      "included": false
+    },
+    {
+      "instance_id": "sympy__sympy-15011",
+      "run_id": "c92a90b9-d5a4-52fd-ab6e-f0eb3ffc2067",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 614,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-13660",
+      "run_id": "4f27ee3d-772c-533d-91f8-7cb3ca76b825",
+      "end_reason": "finished",
+      "reason_detail": null,
+      "resume_at": null,
+      "patch_bytes": 1380,
+      "included": true
+    },
+    {
+      "instance_id": "matplotlib__matplotlib-25311",
+      "run_id": "032460a8-0654-5a32-9a29-0ad35c25c1ac",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 536,
+      "included": true
+    },
+    {
+      "instance_id": "django__django-16910",
+      "run_id": "18ea34da-78eb-5415-b17f-653b794f1014",
+      "end_reason": "step_budget",
+      "reason_detail": "max_steps",
+      "resume_at": null,
+      "patch_bytes": 1846,
+      "included": true
+    },
+    {
+      "instance_id": "sympy__sympy-13915",
+      "run_id": "40352049-02f6-5e09-9d3e-678aa9c8d3e9",
+      "end_reason": "token_budget",
+      "reason_detail": "max_tokens",
+      "resume_at": null,
+      "patch_bytes": 390,
+      "included": true
+    }
+  ]
+}

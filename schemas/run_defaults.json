@@ -5,6 +5,7 @@
     "free_providers": [
       "fake",
       "groq",
+      "hf",
       "ollama"
     ],
     "priced": {

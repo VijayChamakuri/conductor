@@ -18,7 +18,7 @@ uv run conductor swebench estimate --provider anthropic --model claude-haiku-5-5
 
 The benchmark uses 20 model steps, 150,000 tokens, a 4,096-token output cap
 per call, and a 20-minute active-time budget for both models. The budget
-excludes quota waits and retry backoff. The campaign's reported wall time
+excludes quota waits and retry backoff. The campaign's elapsed time in the results
 still includes them. Gemini's request projection includes every allowed retry. Start with a
 free-tier project and put its key in the gitignored `.env`. Generation reads
 its provider keys from `.env`. Google applies quotas at the project level.
@@ -43,6 +43,10 @@ docker build -t conductor-sandbox:local docker
 uv run --extra swebench conductor swebench generate --provider gemini --model gemini-3.1-flash-lite --instances 20 --seeds 3 --eval-max-dollars 0 --wait --output-dir evals/swebench/gemini-3.1-flash-lite
 uv run --extra swebench conductor swebench generate --provider anthropic --model claude-haiku-5-5 --instances 20 --seeds 3 --eval-max-dollars 3.00 --wait --output-dir evals/swebench/haiku
 ~~~
+
+The results script reads exactly two campaign folders, `evals/swebench/gemini-3.1-flash-lite` and
+`evals/swebench/haiku` (`CAMPAIGN_DIRS` in `src/conductor/swebench/estimate.py`). `generate` warns
+when a full campaign under `evals/swebench` uses any other name.
 
 Workspace preparation checks out each exact base commit. Tools run in a Docker
 sandbox without network access. Each seed shuffles the same instances and

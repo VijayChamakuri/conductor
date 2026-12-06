@@ -1,0 +1,30 @@
+{
+  "campaign_id": "9dca2975-450c-4a17-a21a-0d4e064dc597",
+  "git_sha": "1fb6e9c778f30b2c3536d689108ba21ccb0c7d3e",
+  "dataset": "princeton-nlp/SWE-bench_Lite",
+  "dataset_revision": "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2",
+  "split": "test",
+  "model": "claude-haiku-5-5",
+  "config": {
+    "provider": "anthropic",
+    "instances": 20,
+    "seeds": 3,
+    "cap": "3.00",
+    "quota": {
+      "rpm": 15,
+      "tpm": 250000,
+      "rpd": 500
+    },
+    "smoke": false,
+    "context": [],
+    "model": "claude-haiku-5-5"
+  },
+  "limits": {
+    "max_steps": 20,
+    "max_tokens": 150000,
+    "max_output_tokens": 4096,
+    "max_wall_seconds": 120,
+    "retry_attempts": 3
+  },
+  "started_at": "2026-12-05T18:43:35.383172+00:00"
+}

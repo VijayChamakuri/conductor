@@ -7,8 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
+Second release candidate. The version in `pyproject.toml`, `src/conductor/__init__.py`, `api/package.json`, and `viewer/package.json` is `0.2.0`. This changelog does not create a git tag. If the tag is applied on a later day, change the date above to that day.
+
 ### Added
 
+- SWE-bench Lite harness (`docs/swebench.md`):
+  - A pinned 20-instance sample of the test split (`src/conductor/swebench/pinned.json`) and `conductor swebench generate`, which writes one official predictions JSONL per seed.
+  - Grading on GitHub Actions x86 with the pinned official harness (`swebench-grade.yml`), and `scripts/swebench-download.sh`.
+  - `scripts/swebench-results.py`, which joins generations with grading reports into `evals/swebench-lite-20.json` and `docs/benchmarks.md`.
+- Durable quota pause: shared RPM and TPM buckets and a persistent Pacific-day request counter in Postgres. A job that hits the daily limit stays queued until reset and resumes its committed tool work (`--wait`).
+- Per-attempt end reasons (`finished`, `step_budget`, `token_budget`, `time_budget`, `provider_error`, `quota_paused`) in each seed's `generation.json` and `predictions.meta.json`.
+- Shared SWE-bench budgets for every model: 20 steps, 150,000 tokens, 4,096 output tokens per call, $0.05 per run, and 20 minutes of active time that excludes quota waits and retry backoff.
+- SWE-bench Lite results for `claude-haiku-5-5` and `gemini-3.1-flash-lite`, three seeds each, in `evals/swebench-lite-20.json` and `docs/benchmarks.md`.
+- `docs/benchmarks.md` now shows, all computed from the attempts in the JSON:
+  - a per-model end-reason breakdown;
+  - a Caveats section with each model's git sha, its time_budget count, and the best-case pass rate;
+  - a Limitations section.
+- Observability (ADR 0014, `docs/otel.md`): the Compose `observe` profile with the OpenTelemetry Collector, Tempo, Prometheus, and a provisioned Grafana dashboard; trace context carried from submit to worker; run diffs in the viewer (`/diff`) and `conductor diff`.
 - Sandbox (ADR 0013, `docs/sandbox.md`):
   - `--sandbox-runtime gvisor`, which fails clearly without runsc.
   - Limits on every container: no swap, a 64 MiB file-size cap, and a per-call timeout (`CONDUCTOR_SANDBOX_TIMEOUT`).
@@ -38,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `docs/benchmarks.md`:
+  - "Wall time" is now "Elapsed campaign time", with a note that it includes quota pauses.
+  - The list-price column says "same as cost" for Haiku, which is billed at list rates, and explains Gemini's missing value instead of showing a bare dash.
+- The SWE-bench campaign folder names live in one place (`CAMPAIGN_DIRS`). `swebench generate --help` lists them, and the command warns when a full campaign under `evals/swebench` uses any other name.
 - `POST /runs` rejects a model with no price (in the primary or the fallback chain) with a 400 unless the request carries `price`. The table comes from Python via `schemas/run_defaults.json`.
 - MCP `start_run` takes both `price_in` and `price_out` or neither.
 - CI runs pytest with `-m "not live"`.
@@ -64,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `scripts/swebench-download.sh` accepts campaign names with dots (`gemini-3.1-flash-lite/seed-1`). It still rejects `..`, slashes, and anything else that could escape `evals/swebench`.
 - A cached Postgres connection that dies mid-use (Docker Desktop's port proxy, or `pg_terminate_backend`) is discarded. Reads are retried. An append is retried only when an idempotency key makes a duplicate a no-op. Other writes are not retried. `eval run` names the task and attempt instead of printing only `consuming input failed`.
 - The first connection of a process, including `store.migrate()`, retries a dropped handshake. Five attempts, backoff from 0.1s to just under 1s. The advisory lock and the viewer use the same policy. A handshake did not run a statement, so the retry cannot duplicate a write.
 - An OTLP collector that is not listening no longer retries on the run thread. One warning per process, then traces are dropped. The event log is unchanged.

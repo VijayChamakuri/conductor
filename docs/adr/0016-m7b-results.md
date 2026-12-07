@@ -31,6 +31,8 @@ debugging skill remains unmeasured.
 [Run summary](../../evals/rl/m7b/summary.json) · [Per-task scores](../../evals/rl/m7b/eval.json) ·
 [Training timings](../../evals/rl/m7b/train.json)
 
+See also [ADR 0017](0017-vllm-serving-check.md): the vLLM serving check for this adapter.
+
 ## Limits
 
 - One training seed. The result does not measure variation between training runs.

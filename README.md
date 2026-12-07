@@ -98,7 +98,7 @@ Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-li
 
 Done: the event-sourced runtime, the TypeScript API and Python workers, the model router, the sandbox, observability, and the SWE-bench Lite harness and results. [CHANGELOG.md](CHANGELOG.md) lists them by release, and [docs/adr](docs/adr) records the design decisions.
 
-- **RL gym (M7b done).** Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). GPU verification of vLLM serving remains open. [RL run guide](docs/rl.md) · [ADR 0016](docs/adr/0016-m7b-results.md)
+- **RL gym (M7b done).** Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). vLLM serving and routing verified on GPU; agentic tool use with this adapter not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). [RL run guide](docs/rl.md) · [ADR 0016](docs/adr/0016-m7b-results.md)
 
 In progress:
 

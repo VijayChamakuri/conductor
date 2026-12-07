@@ -1,0 +1,12 @@
+{
+  "repo_commit": "07643094709d7b96e1607174ffd4c461088bb7dc",
+  "config": "configs/rl/m7b.toml",
+  "base_model": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+  "eval_k": 4,
+  "hardware": "Lambda Cloud 1x NVIDIA RTX A6000 48 GB",
+  "on_demand_usd_per_hour": 1.09,
+  "run_date": "2026-12-06",
+  "scoring": "sequential in Docker",
+  "total_wall_seconds": 10227,
+  "compute_usd_script_wall": 3.1
+}

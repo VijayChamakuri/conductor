@@ -30,3 +30,15 @@ Lower token counts do not fail the gate. Regenerate the baseline anyway when a s
 ## Paid run
 
 `.github/workflows/eval-anthropic.yml` starts only from the Actions tab (`workflow_dispatch`). It exits before any model call when the `ANTHROPIC_API_KEY` repository secret is unset. The cap is `--max-eval-dollars 2`, the same default as `CONDUCTOR_EVAL_MAX_DOLLARS`. It does not update this baseline.
+
+## RL results
+
+M7b used separate held-out sets with paired bootstrap intervals. Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points).
+[Run summary](rl/m7b/summary.json) · [Interpretation](../docs/adr/0016-m7b-results.md)
+
+- [`run.json`](rl/m7b/run.json) records the commit, configuration, hardware, and script-wall cost estimate.
+- [`eval.json`](rl/m7b/eval.json) contains per-task pass@1 and the paired comparison for each set.
+- [`train.json`](rl/m7b/train.json) contains the full training timings and per-step rewards.
+- [`episodes.parquet`](rl/m7b/episodes.parquet) contains the exported training and evaluation episodes.
+- [`pilot-projection.json`](rl/m7b/pilot-projection.json) and [`pilot-train.json`](rl/m7b/pilot-train.json) contain the pilot projection and training record.
+- The [artifact README](rl/m7b/README.md) describes provenance and what was kept off Git.

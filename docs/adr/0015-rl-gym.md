@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Milestone 7a builds the pipeline and proves it with a tiny model at $0. Milestone 7b is the paid GPU run; it has not happened, so no learning result exists yet.
+Accepted. Milestone 7a built the pipeline and verified it with a tiny model at $0. [ADR 0016](0016-m7b-results.md) records the Milestone 7b GPU results.
 
 ## Context
 

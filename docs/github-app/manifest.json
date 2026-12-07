@@ -1,0 +1,17 @@
+{
+  "name": "Conductor triage",
+  "url": "https://github.com/VijayChamakuri/conductor",
+  "description": "Triages new issues in a sandbox and leaves one comment with findings. Read-only on code: no pushes, no pull requests.",
+  "hook_attributes": {
+    "url": "https://PUBLIC_HOST/github/webhook",
+    "active": true
+  },
+  "redirect_url": "https://PUBLIC_HOST/",
+  "public": false,
+  "default_permissions": {
+    "issues": "write",
+    "contents": "read",
+    "metadata": "read"
+  },
+  "default_events": ["issues", "issue_comment"]
+}

@@ -121,10 +121,20 @@ export async function createRun(
   systemPrompt: string,
   traceparent: string | null = null,
 ): Promise<{ runId: string; job: Job }> {
+  return transaction(pool, (client) => insertRun(client, spec, systemPrompt, traceparent));
+}
+
+/** createRun inside a caller's transaction, for callers that check a limit first. */
+export async function insertRun(
+  client: Client,
+  spec: CreateRunRequest,
+  systemPrompt: string,
+  traceparent: string | null = null,
+): Promise<{ runId: string; job: Job }> {
   const runId = randomUUID();
   const start = buildRunStart(spec, runId, systemPrompt);
   const initial = newJob(spec.max_attempts);
-  return transaction(pool, async (client) => {
+  {
     await client.query(
       `INSERT INTO runs (id, task, status, workspace_dir, config)
        VALUES ($1, $2, 'running', $3, $4)`,
@@ -146,7 +156,7 @@ export async function createRun(
       throw new Error("insert into run_jobs returned no row");
     }
     return { runId, job: jobFromRow(row) };
-  });
+  }
 }
 
 export async function listRuns(

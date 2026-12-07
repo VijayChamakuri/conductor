@@ -24,6 +24,7 @@ import json
 import shlex
 import shutil
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -102,6 +103,10 @@ rl_app = typer.Typer(
     help="RL gym: tasks, GRPO + LoRA training, held-out eval, export (ADR 0015).",
 )
 app.add_typer(rl_app, name="rl")
+deploy_app = typer.Typer(
+    add_completion=False, no_args_is_help=True, help="Single-node deploy tooling (ADR 0018)."
+)
+app.add_typer(deploy_app, name="deploy")
 
 
 def main() -> None:
@@ -865,16 +870,86 @@ def rl_eval(
 
 @rl_app.command("export")
 def rl_export(
-    output: Annotated[Path, typer.Option("--output", help="Parquet path.")] = Path(
-        "trajectories/episodes.parquet"
-    ),
+    output: Annotated[
+        Path, typer.Option("--output", help="Local Parquet path (also the staging file for S3).")
+    ] = Path("trajectories/episodes.parquet"),
+    dest: Annotated[
+        str | None,
+        typer.Option(
+            "--dest",
+            help="A local path, or s3://BUCKET/PREFIX (needs the deploy extra). "
+            "S3 keys are content hashes; an existing object is skipped.",
+        ),
+    ] = None,
 ) -> None:
     """Export every recorded RL episode to Parquet. Idempotent snapshot."""
 
     from conductor.rl.export import export
+    from conductor.rl.s3 import DestError, parse_s3, upload
 
-    path, rows = export(_open_store(_settings()), output)
+    try:
+        target = parse_s3(dest) if dest else None
+    except DestError as exc:
+        raise _fail(str(exc)) from exc
+    local = output if target is not None or not dest else Path(dest)
+    path, rows = export(_open_store(_settings()), local)
     typer.echo(f"exported {rows} episodes to {path}")
+    if target is not None:
+        key, uploaded = upload(path, target)
+        state = "uploaded" if uploaded else "already present, skipped"
+        typer.echo(f"s3://{target.bucket}/{key}: {state}")
+
+
+@deploy_app.command("report")
+def deploy_report(
+    output: Annotated[Path, typer.Option("--output", help="Report JSON path.")] = Path(
+        "results/deploy-report.json"
+    ),
+    since: Annotated[
+        str | None, typer.Option("--since", help="ISO time, inclusive (default: all time).")
+    ] = None,
+    until: Annotated[
+        str | None, typer.Option("--until", help="ISO time, exclusive (default: now).")
+    ] = None,
+    load_json: Annotated[
+        Path | None,
+        typer.Option("--load-json", help="`conductor bench load` JSON from the cloud node."),
+    ] = None,
+) -> None:
+    """Issues, runs, repros, comments, cost, and latency of the live window."""
+
+    from datetime import UTC, datetime
+
+    from conductor.deploy_report import build_report
+
+    def instant(raw: str | None, fallback: datetime) -> datetime:
+        if raw is None:
+            return fallback
+        try:
+            value = datetime.fromisoformat(raw)
+        except ValueError as exc:
+            raise _fail(f"not an ISO time: {raw}") from exc
+        return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+    start = instant(since, datetime(1970, 1, 1, tzinfo=UTC))
+    end = instant(until, datetime.now(UTC))
+    document = build_report(
+        _open_store(_settings()),
+        since=start,
+        until=end,
+        load_json=load_json,
+        command=sys.argv[1:] if sys.argv[1:2] == ["deploy"] else ["deploy", "report"],
+    )
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(json.dumps(document, indent=2, default=str) + "\n", encoding="utf-8")
+    github = document["github"]
+    runs = document["runs"]
+    typer.echo(
+        f"issues {github['issues_received']}, runs {runs['n']}, "
+        f"repros {github['repros_succeeded']}/{github['repros_attempted']}, "
+        f"comments posted {github['comments_posted']}, cost ${runs['total_cost_usd']}"
+    )
+    typer.echo(f"json: {output}")
 
 
 @rl_app.command("smoke")

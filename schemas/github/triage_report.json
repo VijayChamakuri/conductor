@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TriageReport",
+  "description": "The final answer of a GitHub triage run (ADR 0018). The issue comment is rendered from these fields only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "repro_attempted", "reproduced", "repro_command", "details"],
+  "properties": {
+    "summary": { "type": "string", "maxLength": 1000 },
+    "repro_attempted": { "type": "boolean" },
+    "reproduced": { "type": "boolean" },
+    "repro_command": { "type": "string", "maxLength": 500 },
+    "details": { "type": "string", "maxLength": 3000 }
+  }
+}

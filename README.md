@@ -102,7 +102,7 @@ Done: the event-sourced runtime, the TypeScript API and Python workers, the mode
 
 In progress:
 
-- **AWS deploy and GitHub App (M8)**: in progress. Terraform on AWS, and a GitHub App on a few open-source repositories.
+- **AWS deploy and GitHub App (M8)**: in progress. M8a, built and tested at $0 with no AWS call: Terraform for one EC2 node with gVisor sandboxes behind Caddy, API token auth, a node-wide daily spend cap, a GitHub App that triages issues (dry run by default), a playground with per-user limits, a leaderboard page, and S3 trajectory export ([docs/deploy.md](docs/deploy.md), [ADR 0018](docs/adr/0018-single-node-ec2-deploy.md)). M8b, the live window on a few open-source repositories and its results, is in progress.
 
 ## License
 

@@ -1,0 +1,28 @@
+#!/bin/bash
+# cloud-init user data (ADR 0018). Configuration only: no secret is ever
+# written here. ops/deploy/start.sh reads secrets from SSM at each start.
+set -euo pipefail
+exec > >(tee -a /var/log/conductor-bootstrap.log) 2>&1
+
+apt-get update
+apt-get install -y git ca-certificates curl
+if [ ! -d /opt/conductor/.git ]; then
+  git clone "${repo_url}" /opt/conductor
+fi
+git -C /opt/conductor fetch --all --tags
+git -C /opt/conductor checkout "${git_ref}"
+
+install -d -m 0755 /etc/conductor
+cat > /etc/conductor/config.env <<'CONFIG'
+CONDUCTOR_REGION=${region}
+CONDUCTOR_SITE_ADDRESS=${site_address}
+CONDUCTOR_GITHUB_APP_ID=${github_app_id}
+CONDUCTOR_GITHUB_REPOS=${github_repos}
+CONDUCTOR_GITHUB_DRY_RUN=${github_dry_run}
+PLAYGROUND_AUTH=${playground_auth}
+CONDUCTOR_GITHUB_OAUTH_CLIENT_ID=${github_oauth_client_id}
+CONDUCTOR_DAILY_SPEND_CAP_USD=${daily_spend_cap_usd}
+CONDUCTOR_TRAJECTORY_BUCKET=${trajectory_bucket}
+CONFIG
+
+/opt/conductor/ops/deploy/bootstrap.sh

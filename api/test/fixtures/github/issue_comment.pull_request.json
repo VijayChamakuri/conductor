@@ -1,0 +1,19 @@
+{
+  "action": "created",
+  "issue": {
+    "number": 43,
+    "title": "Fix parse",
+    "body": "Fixes #42",
+    "pull_request": { "url": "https://api.github.com/repos/octo-org/demo/pulls/43" },
+    "user": { "login": "octo-user", "type": "User" },
+    "state": "open"
+  },
+  "comment": {
+    "body": "/conductor triage",
+    "user": { "login": "octo-maintainer", "type": "User" },
+    "author_association": "MEMBER"
+  },
+  "repository": { "full_name": "octo-org/demo", "private": false },
+  "installation": { "id": 1001 },
+  "sender": { "login": "octo-maintainer", "type": "User" }
+}

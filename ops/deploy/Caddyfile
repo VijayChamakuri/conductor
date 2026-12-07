@@ -1,0 +1,53 @@
+# Caddy in front of the stack (ADR 0018). Automatic HTTPS for
+# CONDUCTOR_SITE_ADDRESS: a domain, or PUBLIC_IP.sslip.io when none is set.
+
+{$CONDUCTOR_SITE_ADDRESS} {
+	encode zstd gzip
+	request_body {
+		max_size 1MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# GitHub App deliveries. The API verifies X-Hub-Signature-256.
+	handle /github/webhook {
+		reverse_proxy api:8787
+	}
+
+	# Playground API: its own session cookies.
+	handle /playground/api/* {
+		reverse_proxy api:8787
+	}
+
+	# Everything else on the API, for the CLI: the API requires the bearer token.
+	handle_path /api/* {
+		reverse_proxy api:8787
+	}
+
+	# Static page built by scripts/leaderboard.py.
+	handle /leaderboard* {
+		root * /srv/site
+		file_server
+	}
+
+	# Only the playground pages of the viewer are public. The rest of the
+	# viewer reads every run and stays behind the SSH tunnel.
+	handle /playground* {
+		reverse_proxy viewer:3000
+	}
+	handle /_next/* {
+		reverse_proxy viewer:3000
+	}
+
+	handle / {
+		redir /leaderboard/ 302
+	}
+
+	handle {
+		respond 404
+	}
+}

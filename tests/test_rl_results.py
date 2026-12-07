@@ -97,3 +97,56 @@ def test_rl_results_table_matches_the_committed_json(path: str, start: str) -> N
         )
 
     assert rows[2:] == expected
+
+
+def _table(scores: dict) -> list[str]:
+    rows = [
+        "| Held-out set | Per model | Base pass@1 | Adapter pass@1 | Gain, points (95% CI) |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for split, label in SETS.items():
+        recorded = scores["sets"][split]
+        base = recorded["variants"]["base"]["pass_at_1"]
+        adapter = recorded["variants"]["adapter"]["pass_at_1"]
+        gain = recorded["adapter_minus_base"]
+        lower, upper = (f"{bound * 100:.1f}" for bound in gain["ci_95"])
+        rows.append(
+            f"| {label} (`{split}`) | {recorded['tasks']} tasks \N{MULTIPLICATION SIGN} "
+            f"{recorded['k']} samples | {base:.1%} | {adapter:.1%} | "
+            f"{gain['mean'] * 100:+.1f} [{lower}, {upper}] |"
+        )
+    return rows
+
+
+@pytest.mark.parametrize(
+    ("path", "start"),
+    [
+        ("evals/rl/m7b/README.md", "## vLLM serving check"),
+        ("docs/adr/0017-vllm-serving-check.md", "## Results"),
+    ],
+)
+def test_vllm_check_matches_its_json(path: str, start: str) -> None:
+    scores = json.loads((RESULTS / "vllm-eval.json").read_text(encoding="utf-8"))
+    assert set(scores["sets"]) == SETS.keys()
+    doc = (ROOT / path).read_text(encoding="utf-8")
+    _, heading, remainder = doc.partition(f"{start}\n")
+    assert heading
+    section = remainder.split("\n#", 1)[0]
+    rows = [line for line in section.splitlines() if line.startswith("|")]
+    table = _table(scores)
+    assert rows[-len(table) :] == table
+
+
+def test_vllm_check_agrees_with_the_hf_run_and_records_the_tool_use_gap() -> None:
+    hf = json.loads((RESULTS / "eval.json").read_text(encoding="utf-8"))
+    served = json.loads((RESULTS / "vllm-eval.json").read_text(encoding="utf-8"))
+    for split in SETS:
+        hf_low, hf_high = hf["sets"][split]["adapter_minus_base"]["ci_95"]
+        low, high = served["sets"][split]["adapter_minus_base"]["ci_95"]
+        assert low <= hf_high and hf_low <= high, f"{split}: intervals do not overlap"
+
+    run = json.loads((RESULTS / "vllm-run.json").read_text(encoding="utf-8"))
+    assert run["agent_check"]["tool_call_structured"] is False
+    guide = (ROOT / "docs" / "rl.md").read_text(encoding="utf-8")
+    assert "--max-lora-rank 16" in guide
+    assert "--tool-call-parser hermes" in guide

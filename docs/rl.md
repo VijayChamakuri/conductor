@@ -104,11 +104,13 @@ The Parquet columns are:
 
 ## Serve the adapter through the router
 
-On the GPU box, serve the base model with the adapter loaded under a name of its own:
+On the GPU box, install vLLM in its own virtual environment, not the conductor venv. Serve the base model with the adapter loaded under a name of its own:
 
 ```zsh
-vllm serve Qwen/Qwen2.5-Coder-1.5B-Instruct --enable-lora --lora-modules conductor-rl=ADAPTER_DIR --port 8000
+vllm serve Qwen/Qwen2.5-Coder-1.5B-Instruct --enable-lora --lora-modules conductor-rl=ADAPTER_DIR --max-lora-rank 16 --max-model-len 4096 --enable-auto-tool-choice --tool-call-parser hermes --port 8000
 ```
+
+`--max-lora-rank` must cover the adapter's LoRA rank, and `--enable-auto-tool-choice` with `--tool-call-parser hermes` are needed for structured tool calls.
 
 Evaluate both variants through `openai_compat` (ADR 0012), with no transformers on the client:
 
@@ -122,7 +124,7 @@ An ordinary run can use the served adapter too:
 uv run conductor run "Create hello.txt" --model openai_compat:conductor-rl --base-url http://127.0.0.1:8000/v1 --price-in 0 --price-out 0 --direct
 ```
 
-CI tests this routing against a stub OpenAI-compatible server (`tests/test_rl_pipeline.py`). A vLLM serving check on the GPU remains open.
+CI tests this routing against a stub OpenAI-compatible server (`tests/test_rl_pipeline.py`). On a GPU, serving and routing are verified: the M7b adapter loaded in vLLM 0.34.0 and its held-out results through `openai_compat` agree with the HF run within sampling noise. Agentic tool use with this adapter is not verified: in the one agent run it wrote its tool call as JSON text, not a structured tool call. See [the vLLM serving check](../evals/rl/m7b/README.md#vllm-serving-check) and [ADR 0017](adr/0017-vllm-serving-check.md).
 
 ## The M7b GPU run
 

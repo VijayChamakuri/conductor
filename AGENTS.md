@@ -136,7 +136,7 @@ Current capabilities and measured results.
 **Milestone 7a, RL gym pipeline ($0).** [ADR 0015](docs/adr/0015-rl-gym.md), `docs/rl.md`.
 
 - `src/conductor/rl/`: seeded code-fix task gym, 12 families with 2-3 bug variants each, three committed splits pinned by seed 7: `evals/rl/train.jsonl` (200) and `heldout.jsonl` (50, stratified by family and bug variant) from the same 9 families, and `heldout_unseen.jsonl` (30) from `palindrome`, `index_of_max`, and `long_words`, which never appear in training. `training_tasks()` refuses any held-out task and any unseen family; tests check no id or source is in two splits.
-- Sandboxed verifiable reward (1.0 correct + 0.1 format; timeouts and crashes 0; expected values stay on the host), episodes recorded as `hf` runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export to `trajectories/`, GRPO + LoRA trainer (TRL, PEFT; `configs/rl/*.toml`; CUDA then MPS then CPU; model and sandbox-scoring time recorded separately), and serving through `openai_compat` (vLLM `--enable-lora`; tested against a stub).
+- Sandboxed verifiable reward (1.0 correct + 0.1 format; timeouts and crashes 0; expected values stay on the host), episodes recorded as `hf` runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export to `trajectories/`, GRPO + LoRA trainer (TRL, PEFT; `configs/rl/*.toml`; CUDA then MPS then CPU; model and sandbox-scoring time recorded separately), and serving through `openai_compat` (vLLM `--enable-lora`; tested against a stub in CI, and on a GPU in M7, [ADR 0017](docs/adr/0017-vllm-serving-check.md)).
 - `conductor rl eval --split heldout|heldout_unseen|both` scores each held-out set separately, base and adapter, each with its own paired bootstrap 95% CI over tasks (10,000 resamples, seed 1). Seen and unseen results are never pooled.
 - `conductor rl gym|train|eval|export|smoke`; `rl gym --check` regenerates all three splits and compares. Dependencies in the optional `rl` extra.
 - `scripts/rl-gpu-run.sh` completed one full M7b run on 2026-12-06 on Lambda Cloud 1x NVIDIA RTX A6000 48 GB. By default the script runs a pilot (`RL_PILOT_STEPS=10`) and prints throughput and projected wall hours. `RL_PILOT_STEPS=0` selects the full run.
@@ -149,7 +149,7 @@ Current capabilities and measured results.
 - The API has no authentication. It binds to localhost.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). The vLLM serving check on a GPU remains open. Trajectories are local Parquet, not S3. No Terraform, no GitHub App, no docs site.
+- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing are verified on a GPU; agentic tool use with this adapter is not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). Trajectories are local Parquet, not S3. No Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -263,7 +263,7 @@ In order. One PR each. Each needs Vijay's merge.
 4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
 6. **SWE-bench Lite**: done (PRs #13 to #17). Harness, Gemini wiring smoke, and both full campaigns graded; results in `docs/benchmarks.md`.
-7. **RL gym** done. M7a (PR #19) built the reward, trainer, separate held-out sets, and local Parquet export. M7b ran on one GPU and published the two results ([ADR 0016](docs/adr/0016-m7b-results.md)). GPU vLLM verification is open. Parquet on S3 moves to M8.
+7. **RL gym** done. M7a (PR #19) built the reward, trainer, separate held-out sets, and local Parquet export. M7b ran on one GPU and published the two results ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing verified on GPU; agentic tool use with this adapter not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). Parquet on S3 moves to M8.
 8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
 9. **Docs site, ADR cleanup, semver release, final resume numbers.**
 

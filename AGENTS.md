@@ -141,15 +141,25 @@ Current capabilities and measured results.
 - `conductor rl gym|train|eval|export|smoke`; `rl gym --check` regenerates all three splits and compares. Dependencies in the optional `rl` extra.
 - `scripts/rl-gpu-run.sh` completed one full M7b run on 2026-12-06 on Lambda Cloud 1x NVIDIA RTX A6000 48 GB. By default the script runs a pilot (`RL_PILOT_STEPS=10`) and prints throughput and projected wall hours. `RL_PILOT_STEPS=0` selects the full run.
 
+**Milestone 8a, deploy pipeline ($0).** [ADR 0018](docs/adr/0018-single-node-ec2-deploy.md), [docs/deploy.md](docs/deploy.md), [docs/github-app.md](docs/github-app.md). Built and tested only: no `terraform apply`, no AWS call, no registered App.
+
+- `infra/terraform/`: one EC2 node (default `t3.large`, standard credits, IMDSv2, encrypted 40 GB gp3, Ubuntu 24.04 from an AMI data source) in the default VPC, an Elastic IP, 80/443 public and 22 only from `ssh_cidr` (required, never `/0`), a private versioned S3 bucket for trajectories, an instance role limited to that bucket and SSM `/conductor/*`, daily DLM snapshots keeping 7, and AWS Budgets email alerts at 20, 50, and 80 USD. AWS provider pinned exactly; local state, gitignored. No ALB, no NAT.
+- Bootstrap: cloud-init installs Docker and gVisor `runsc` as a Docker runtime and starts `conductor.service`; `ops/deploy/start.sh` reads secrets from SSM SecureString parameters at every start. `docker-compose.prod.yml`: Caddy (automatic HTTPS, domain or `IP.sslip.io`) is the only service with published ports; Grafana and the full viewer are reached by SSH tunnel.
+- API auth: with `CONDUCTOR_API_TOKEN` set, every route except `/github/webhook`, `/playground/*`, and `/leaderboard` needs the bearer token; the CLI sends it from env.
+- Global daily spend guard: `CONDUCTOR_DAILY_SPEND_CAP_USD` (default 1.00) checked before every uncached paid model call against the UTC day's ledger (`spend_ledger`, migration 008) under an advisory lock; over the cap the run ends BudgetExceeded `daily_spend_cap`.
+- GitHub App (`api/src/github.ts`, migration 009): HMAC-verified webhook, delivery dedupe, `issues.opened` and `/conductor triage` from users with write access, per-repo daily limit (10), one sandboxed read-only triage run per event with a structured report, one comment per run, dry run on by default. Manifest `docs/github-app/manifest.json` (issues write, contents read, metadata read).
+- Playground (`api/src/playground.ts`, `viewer/app/playground/`, migration 010): GitHub OAuth or invite codes, fixed model, 0.05 USD per run, 5 runs per user per day, no sandbox egress, trace view.
+- `conductor rl export --dest s3://BUCKET/PREFIX` (content-hash keys, existing objects skipped; `deploy` extra). `scripts/leaderboard.py` builds `site/leaderboard/index.html` from committed eval JSON. `conductor deploy report` (tested on fake data only). `scripts/deploy.sh` and `scripts/teardown.sh` (never run in CI).
+
 ### Not done (gaps to the blueprint)
 
 - `eval_jobs` is still separate from `run_jobs`; the eval runner still drives runs in-process (ADR 0011 says how it moves).
 - Provider request shapes are pinned by hand-written fixtures. The test suite and CI use fixtures. The Milestone 6 smoke made one local Gemini request; CI graded its saved patch.
 - No price rows for OpenAI or Gemini models: an ordinary run on one needs `--price-in` and `--price-out`. Only the SWE-bench harness prices Gemini (at the free tier) itself.
-- The API has no authentication. It binds to localhost.
+- The API has token auth only when `CONDUCTOR_API_TOKEN` is set (production sets it); locally it binds to localhost without auth. There are no per-user API accounts.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing are verified on a GPU; agentic tool use with this adapter is not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). Trajectories are local Parquet, not S3. No Terraform, no GitHub App, no docs site.
+- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing are verified on a GPU; agentic tool use with this adapter is not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). M8a built the deploy pipeline but nothing is deployed: the live window, the registered GitHub App, and the M8b report (`conductor deploy report`) are in progress. No docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -167,7 +177,7 @@ Only these numbers may appear in any doc, README, PR, or resume text until new o
 
 ### CI today
 
-`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds, typechecks, and runs Vitest in `viewer/`. The `observe-config` job validates Collector, Prometheus, and Tempo config and checks the provisioned dashboard metric references. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). A fifth job (`rl-smoke`) installs the `rl` extra with CPU-only torch, checks all three `evals/rl` splits against the gym seed, runs the RL tests, and runs `conductor rl smoke` through the Docker sandbox (a tiny random model; it proves the pipeline, not learning). `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2. Every third-party action in every workflow is pinned to a full commit SHA.
+`.github/workflows/ci.yml` runs ruff check, ruff format check, mypy, the sandbox and browser image builds, `pytest -m "not live"` (including the sandbox security and browser tests on the docker runtime), the property tests, `conductor replay-suite --n 20`, the schema drift check, and a fake eval smoke. A second job builds, typechecks, and runs Vitest in `viewer/`. The `observe-config` job validates Collector, Prometheus, and Tempo config and checks the provisioned dashboard metric references. A third job (`api`) runs `npm ci`, typecheck, lint, and vitest in `api/`, builds it, starts it, and runs `tests/test_api_e2e.py` and worker-kill chaos at N=4 against it. A fourth job (`sandbox-gvisor`) installs runsc from the gVisor apt repository, registers it with Docker, runs `tests/test_sandbox_security.py` under gVisor, and uploads a `bench warm-start --n 20 --runtime gvisor` JSON as an artifact (not a headline result). A fifth job (`rl-smoke`) installs the `rl` extra with CPU-only torch, checks all three `evals/rl` splits against the gym seed, runs the RL tests (including the S3 export against moto), and runs `conductor rl smoke` through the Docker sandbox (a tiny random model; it proves the pipeline, not learning). A sixth job (`terraform`) runs `terraform fmt -check`, `init -backend=false`, and `validate` on `infra/terraform` with no AWS credentials; `tests/test_deploy_static.py` in the main job asserts standard credits, IMDSv2, an encrypted volume, no `/0` on port 22, a blocked-public bucket, the budget alerts, and that only Caddy publishes ports. `.github/workflows/eval-gate.yml` runs the 20-task fake eval in Docker and compares against `evals/baseline.json`. `.github/workflows/eval-anthropic.yml` is manual only (`workflow_dispatch`) and capped at $2. Every third-party action in every workflow is pinned to a full commit SHA.
 
 ### Verify on the Mac
 
@@ -237,6 +247,21 @@ uv run --extra swebench python -m conductor.swebench.subset
 uv run python scripts/swebench-results.py
 ~~~
 
+For Milestone 8a, the deploy pipeline at $0 (no AWS call; install Terraform with `brew install hashicorp/tap/terraform`):
+
+~~~zsh
+uv sync --all-groups --extra deploy
+uv run pytest -m "not live" tests/test_spend.py tests/test_api_token.py tests/test_rl_s3.py tests/test_deploy_report.py tests/test_deploy_static.py tests/test_leaderboard.py
+uv run python scripts/leaderboard.py --check
+python3 scripts/deploy_cost.py
+terraform -chdir=infra/terraform fmt -check -recursive
+terraform -chdir=infra/terraform init -backend=false
+terraform -chdir=infra/terraform validate
+CONDUCTOR_PG_PASSWORD=x CONDUCTOR_API_TOKEN=x ANTHROPIC_API_KEY=x CONDUCTOR_SITE_ADDRESS=example.sslip.io docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observe config -q
+~~~
+
+The API tests (`cd api` then `npm test`) cover token auth, the GitHub webhook, and the playground limits.
+
 For Milestone 7a, the RL pipeline at $0 (a tiny random model; no learning):
 
 ~~~zsh
@@ -263,8 +288,8 @@ In order. One PR each. Each needs Vijay's merge.
 4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
 6. **SWE-bench Lite**: done (PRs #13 to #17). Harness, Gemini wiring smoke, and both full campaigns graded; results in `docs/benchmarks.md`.
-7. **RL gym** done. M7a (PR #19) built the reward, trainer, separate held-out sets, and local Parquet export. M7b ran on one GPU and published the two results ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing verified on GPU; agentic tool use with this adapter not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). Parquet on S3 moves to M8.
-8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
+7. **RL gym** done. M7a (PR #19) built the reward, trainer, separate held-out sets, and local Parquet export. M7b ran on one GPU and published the two results ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing verified on GPU; agentic tool use with this adapter not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). Parquet on S3 is built in M8a (`rl export --dest s3://`).
+8. **Deploy**: in progress. 8a ($0): Terraform for one EC2 node, cloud-init with gVisor, the Caddy compose overlay, API token auth, the global daily spend guard, the GitHub App in dry run, the playground, the leaderboard, S3 trajectory export, and `conductor deploy report`, built and tested without any AWS call ([ADR 0018](docs/adr/0018-single-node-ec2-deploy.md)). 8b (**COSTS MONEY**, needs Vijay's OK and the estimate in `docs/deploy.md`): `scripts/deploy.sh`, register the App on 3-5 OSS repositories, the live window, the report and its numbers, `scripts/teardown.sh`, and the write-up.
 9. **Docs site, ADR cleanup, semver release, final resume numbers.**
 
 ## 6. Targets
@@ -290,4 +315,4 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 - **Low cost.** No paid model, GPU, or cloud calls unless the task says so. Any real-money step needs a written estimate and Vijay's OK first. Use `--provider fake` by default.
 - **One PR per milestone.** Batch each milestone into one PR. Keep the default eval gate ($0, fake provider) green.
 - **Clean room.** Do not copy code or ideas from any of the owner's other repositories.
-- **Pin actions.** New workflows, and new steps in existing ones, pin every third-party action to a full commit SHA with the version in a trailing comment (`uses: actions/checkout@SHA # v4.4.0`). Resolve the SHA with `git ls-remote`; never guess one.
+- **Pin actions.** New workflows, and new steps in existing ones, pin every third-party action to a full commit SHA with the version in a trailing comment (`uses: actions/checkout@SHA # v4.4.0`), and declare least-privilege `permissions` (`contents: read` unless a job needs more). Resolve the SHA with `git ls-remote`; never guess one.

@@ -81,6 +81,7 @@ uv run conductor rl export --output trajectories/episodes.parquet
 - **Eval sets:** `--split heldout`, `--split heldout_unseen`, or `--split both` (the default). `--limit N` caps tasks per set.
 - **Eval output:** `results/rl-eval-STAMP.json` (schema `conductor.rl.eval/v2`) has one entry per set under `sets`. Each holds pass@1 per variant and, with an adapter, `adapter_minus_base` with its own paired bootstrap 95% CI that resamples tasks (10,000 resamples, seed 1). Sets are never pooled.
 - **Recording:** add `--no-record` to train or eval without Postgres.
+- **S3:** `--dest s3://BUCKET/PREFIX` uploads the snapshot as `PREFIX/episodes-SHA256.parquet` (needs `--extra deploy` and AWS credentials). The same episodes give the same key, so a rerun uploads nothing ([ADR 0018](adr/0018-single-node-ec2-deploy.md)).
 
 The Parquet columns are:
 

@@ -33,7 +33,7 @@ Lower token counts do not fail the gate. Regenerate the baseline anyway when a s
 
 ## RL results
 
-M7b used separate held-out sets with paired bootstrap intervals. Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5% (95% CI [15.5%, 36.5%]). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5% (95% CI [-12.5%, 6.7%]).
+M7b used separate held-out sets with paired bootstrap intervals. Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points).
 [Run summary](rl/m7b/summary.json) · [Interpretation](../docs/adr/0016-m7b-results.md)
 
 - [`run.json`](rl/m7b/run.json) records the commit, configuration, hardware, and script-wall cost estimate.

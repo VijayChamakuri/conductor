@@ -128,14 +128,14 @@ CI tests this routing against a stub OpenAI-compatible server (`tests/test_rl_pi
 
 ### Results
 
-| Held-out set | Per model | Base pass@1 | Adapter pass@1 | Gain (95% CI) |
+| Held-out set | Per model | Base pass@1 | Adapter pass@1 | Gain, points (95% CI) |
 | --- | --- | --- | --- | --- |
-| Seen families (`heldout`) | 50 tasks × 4 samples | 67.5% | 93.0% | +25.5% [15.5%, 36.5%] |
-| Unseen families (`heldout_unseen`) | 30 tasks × 4 samples | 70.8% | 68.3% | -2.5% [-12.5%, 6.7%] |
+| Seen families (`heldout`) | 50 tasks × 4 samples | 67.5% | 93.0% | +25.5 [15.5, 36.5] |
+| Unseen families (`heldout_unseen`) | 30 tasks × 4 samples | 70.8% | 68.3% | -2.5 [-12.5, 6.7] |
 
-Each task's pass@1 is the fraction of its samples that pass. The gain is the
-absolute percentage-point difference, shown as a percentage. Each set has its
-own paired bootstrap interval (10,000 resamples, seed 1, unit task).
+Each task's pass@1 is the fraction of its samples that pass.
+Gains are absolute differences in percentage points.
+Each set has its own paired bootstrap interval (10,000 resamples, seed 1, unit task).
 Pass@1 improved on new tasks from training families. The unseen-family interval
 spans zero, so the run found no measurable transfer to `palindrome`,
 `index_of_max`, and `long_words`. These families share bug kinds with training.

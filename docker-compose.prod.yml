@@ -1,0 +1,130 @@
+# Production overlay for one EC2 node (ADR 0018, docs/deploy.md):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observe up -d
+# ops/deploy/start.sh runs exactly that with the SSM secrets.
+#
+# Only Caddy publishes ports (80, 443). Postgres, the API, the worker, the
+# viewer, Prometheus, Tempo, and Grafana are reachable only on the compose
+# network. Grafana and the full viewer have fixed addresses on it so an SSH
+# tunnel can reach them (docs/deploy.md); nothing else exposes them.
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${CONDUCTOR_PG_PASSWORD:?set /conductor/postgres-password in SSM}
+
+  api:
+    profiles: !reset []
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://conductor:${CONDUCTOR_PG_PASSWORD}@postgres:5432/conductor
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      CONDUCTOR_API_TOKEN: ${CONDUCTOR_API_TOKEN:?set /conductor/api-token in SSM}
+      CONDUCTOR_PUBLIC_URL: https://${CONDUCTOR_SITE_ADDRESS}
+      CONDUCTOR_WORKSPACE_ROOT: /srv/conductor/workspaces
+      CONDUCTOR_SANDBOX_RUNTIME: gvisor
+      CONDUCTOR_GITHUB_APP_ID: ${CONDUCTOR_GITHUB_APP_ID:-}
+      CONDUCTOR_GITHUB_PRIVATE_KEY_FILE: /run/secrets/github_app_key
+      CONDUCTOR_GITHUB_WEBHOOK_SECRET: ${CONDUCTOR_GITHUB_WEBHOOK_SECRET:-}
+      CONDUCTOR_GITHUB_REPOS: ${CONDUCTOR_GITHUB_REPOS:-}
+      CONDUCTOR_GITHUB_DRY_RUN: ${CONDUCTOR_GITHUB_DRY_RUN:-1}
+      PLAYGROUND_AUTH: ${PLAYGROUND_AUTH:-off}
+      CONDUCTOR_PLAYGROUND_INVITE_CODES: ${CONDUCTOR_PLAYGROUND_INVITE_CODES:-}
+      CONDUCTOR_GITHUB_OAUTH_CLIENT_ID: ${CONDUCTOR_GITHUB_OAUTH_CLIENT_ID:-}
+      CONDUCTOR_GITHUB_OAUTH_CLIENT_SECRET: ${CONDUCTOR_GITHUB_OAUTH_CLIENT_SECRET:-}
+    secrets:
+      - github_app_key
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/healthz',{headers:{authorization:'Bearer '+process.env.CONDUCTOR_API_TOKEN}}).then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/worker.Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "conductor", "worker", "--id", "node-worker", "--concurrency", "2"]
+    environment:
+      DATABASE_URL: postgresql://conductor:${CONDUCTOR_PG_PASSWORD}@postgres:5432/conductor
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?set /conductor/anthropic-api-key in SSM}
+      CONDUCTOR_DAILY_SPEND_CAP_USD: ${CONDUCTOR_DAILY_SPEND_CAP_USD:-1.00}
+      CONDUCTOR_WORKSPACE_ROOT: /srv/conductor/workspaces
+      CONDUCTOR_TRAJECTORY_BUCKET: ${CONDUCTOR_TRAJECTORY_BUCKET:-}
+      # For CLI commands run in this container (bench load), not the worker itself.
+      CONDUCTOR_API_URL: http://api:8787
+      CONDUCTOR_API_TOKEN: ${CONDUCTOR_API_TOKEN}
+    volumes:
+      # Same paths as on the host: the worker hands them to Docker as bind sources.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/conductor:/opt/conductor:ro
+      - /srv/conductor/workspaces:/srv/conductor/workspaces
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+  viewer:
+    build:
+      context: ./viewer
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://conductor:${CONDUCTOR_PG_PASSWORD}@postgres:5432/conductor
+    networks:
+      default:
+        ipv4_address: 172.30.0.20
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      CONDUCTOR_SITE_ADDRESS: ${CONDUCTOR_SITE_ADDRESS:?set in /etc/conductor/config.env}
+    volumes:
+      - ./ops/deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      viewer:
+        condition: service_started
+
+  otel-collector:
+    ports: !reset []
+    restart: unless-stopped
+
+  tempo:
+    restart: unless-stopped
+
+  prometheus:
+    restart: unless-stopped
+
+  grafana:
+    ports: !reset []
+    restart: unless-stopped
+    networks:
+      default:
+        ipv4_address: 172.30.0.30
+
+secrets:
+  github_app_key:
+    file: /run/conductor/github-app.pem
+
+volumes:
+  caddy_data:
+  caddy_config:

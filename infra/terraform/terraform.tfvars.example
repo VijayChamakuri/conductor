@@ -1,0 +1,18 @@
+# Copy to terraform.tfvars (gitignored) and replace every ALL_CAPS value.
+# Secrets do not go here: they live in SSM Parameter Store (docs/deploy.md).
+
+ssh_cidr       = "YOUR_PUBLIC_IP/32"
+ssh_public_key = "ssh-ed25519 YOUR_PUBLIC_KEY"
+budget_email   = "YOUR_EMAIL"
+
+# Optional. Defaults shown in variables.tf.
+# region                 = "us-east-2"
+# instance_type          = "t3.large"
+# root_volume_gb         = 40
+# live_window_days       = 14
+# domain                 = "YOUR_DOMAIN"
+# github_app_id          = "YOUR_GITHUB_APP_ID"
+# github_repos           = ["OWNER/REPO"]
+# github_dry_run         = true
+# playground_auth        = "invite"
+# github_oauth_client_id = "YOUR_OAUTH_CLIENT_ID"

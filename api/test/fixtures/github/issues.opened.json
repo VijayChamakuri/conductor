@@ -1,0 +1,13 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 42,
+    "title": "parse() crashes on an empty string",
+    "body": "Calling parse(\"\") raises IndexError instead of returning None.\n\nSteps: python -c 'from demo import parse; parse(\"\")'",
+    "user": { "login": "octo-user", "type": "User" },
+    "state": "open"
+  },
+  "repository": { "full_name": "octo-org/demo", "private": false },
+  "installation": { "id": 1001 },
+  "sender": { "login": "octo-user", "type": "User" }
+}

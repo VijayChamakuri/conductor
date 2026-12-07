@@ -39,6 +39,8 @@ from conductor.models.timing import measure_model_work
 from conductor.otel import add_metric, model_labels, observe_metric, span, step_span, tool_label
 from conductor.pricing import PriceUnknown, estimate_cost_usd, override_price
 from conductor.prompts import SYSTEM_PROMPT
+from conductor.spend import REASON as SPEND_REASON
+from conductor.spend import DailySpendGuard, daily_cap
 from conductor.store import IdempotencyConflict, NewEvent, RunClosed, RunNotFound, Store
 from conductor.tools.base import ToolContext, ToolResult, truncate
 from conductor.tools.executor import ToolExecutor
@@ -260,7 +262,7 @@ def _drive(
             )
             with step_span(str(run_id), step) as current:
                 if not state.pending_tools:
-                    terminal = _ask_model(run_id, store, state, cached, executor, clock, hooks)
+                    terminal = _ask_model(run_id, store, state, cached, executor, clock, env, hooks)
                     if terminal is not None:
                         _mark_error(current)
                         return terminal
@@ -295,6 +297,7 @@ def _ask_model(
     cached: ModelProvider,
     executor: ToolExecutor,
     clock: Clock,
+    env: Mapping[str, str],
     hooks: LoopHooks | None,
 ) -> RunState | None:
     # The run's own RunStarted decides whether this resume uses the cache.
@@ -304,6 +307,8 @@ def _ask_model(
     if reason is not None:
         return _append_budget(store, run_id, state, reason)
     request = _request_from_state(state, executor)
+    guard: DailySpendGuard | None = None
+    reservation: int | None = None
     if not (isinstance(cached, CachingProvider) and cached.would_hit(request)):
         try:
             projected_tokens, projected_cost = worst_case(
@@ -320,6 +325,18 @@ def _ask_model(
                 reason,
                 projection={"tokens": projected_tokens, "cost_usd": str(projected_cost)},
             )
+        if projected_cost > 0:
+            # Paid call: reserve its worst case against the node's daily cap.
+            guard = DailySpendGuard(store, daily_cap(env))
+            reservation = guard.reserve(run_id, projected_cost)
+            if reservation is None:
+                return _append_budget(
+                    store,
+                    run_id,
+                    state,
+                    SPEND_REASON,
+                    projection={"tokens": projected_tokens, "cost_usd": str(projected_cost)},
+                )
 
     step = state.usage.model_calls + 1
     labels = model_labels(request.provider, request.model)
@@ -338,7 +355,12 @@ def _ask_model(
             if current is not None:
                 _record_model(current, events[-1].payload)
     except ProviderError as exc:
+        if guard is not None and reservation is not None and not exc.attempts:
+            # Nothing was sent, so nothing was billed.
+            guard.settle(reservation, Decimal(0))
         return _append_failed(store, run_id, str(exc), exc.error_type, attempts=exc.attempts)
+    if guard is not None and reservation is not None:
+        guard.settle(reservation, Decimal(str(events[-1].payload["usage"]["estimated_cost_usd"])))
     # The cache row is committed. A kill before the model events is a cache hit on resume.
     maybe_chaos("model", run_id)
     if hooks and hooks.after_model_call:

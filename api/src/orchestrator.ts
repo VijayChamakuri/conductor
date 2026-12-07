@@ -96,6 +96,8 @@ export function startOrchestrator(
   intervalMs: number,
   log: OrchestratorLog,
   telemetry?: Telemetry,
+  /** Extra work each sweep: GitHub comments for finished triage runs. */
+  afterSweep?: () => Promise<void>,
 ): Orchestrator {
   let stopped = false;
   let current: Promise<void> = Promise.resolve();
@@ -111,6 +113,13 @@ export function startOrchestrator(
       }
     } catch {
       log.error("orchestrator sweep failed");
+    }
+    if (afterSweep) {
+      try {
+        await afterSweep();
+      } catch {
+        log.error("orchestrator follow-up failed");
+      }
     }
   };
 

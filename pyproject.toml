@@ -31,11 +31,16 @@ rl = [
     "trl>=1.19",
 ]
 
+# Deploy (ADR 0018): trajectory upload to S3 from `conductor rl export --dest s3://...`.
+deploy = ["boto3>=1.35"]
+
 [dependency-groups]
 dev = [
     "hypothesis>=6.100",
+    "moto[s3]>=5.0",
     "mypy>=1.13",
     "pytest>=8.3",
+    "pyyaml>=6.0",
     "ruff>=0.8",
 ]
 
@@ -63,6 +68,8 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 "tests/*" = ["B011"]
 # Task templates: each line is one line of generated Python source.
 "src/conductor/rl/gym.py" = ["E501"]
+# The leaderboard's HTML template: each paragraph is one line of the page.
+"src/conductor/leaderboard.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
@@ -73,7 +80,7 @@ warn_unused_ignores = true
 exclude = ["evaldata/", "swebench/fixture_repo/", "retrieval/corpus/"]
 
 [[tool.mypy.overrides]]
-module = ["jsonschema", "pyarrow", "pyarrow.*"]
+module = ["jsonschema", "pyarrow", "pyarrow.*", "boto3", "boto3.*", "botocore", "botocore.*", "moto", "moto.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

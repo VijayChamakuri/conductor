@@ -67,7 +67,8 @@ services:
 
   # Optional. `docker compose --profile api up -d --wait` only.
   # TypeScript API + orchestrator on http://127.0.0.1:8787 (ADR 0011).
-  # Bound to localhost: the API has no authentication.
+  # Bound to localhost without auth. Set CONDUCTOR_API_TOKEN to require a
+  # bearer token (docker-compose.prod.yml does; ADR 0018).
   api:
     build:
       context: .

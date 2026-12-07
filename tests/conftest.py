@@ -86,6 +86,8 @@ def _isolated_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Set
         "CONDUCTOR_OPENAI_COMPAT_BASE_URL",
         "CONDUCTOR_ALLOW_HOSTS",
         "CONDUCTOR_SANDBOX_RUNTIME",
+        "CONDUCTOR_API_TOKEN",
+        "CONDUCTOR_DAILY_SPEND_CAP_USD",
     ):
         monkeypatch.delenv(name, raising=False)
     # `settings` is the object tests pass into the loop. The env above is what

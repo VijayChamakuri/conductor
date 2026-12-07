@@ -43,6 +43,13 @@ class ApiUnreachable(ApiError):
     pass
 
 
+def api_token(environ: dict[str, str] | None = None) -> str:
+    """The bearer token for an API started with CONDUCTOR_API_TOKEN. Empty: none."""
+
+    env = os.environ if environ is None else environ
+    return env.get("CONDUCTOR_API_TOKEN", "").strip()
+
+
 def api_url(environ: dict[str, str] | None = None) -> str:
     env = os.environ if environ is None else environ
     return (env.get("CONDUCTOR_API_URL") or DEFAULT_API_URL).rstrip("/")
@@ -96,9 +103,15 @@ class ApiClient:
         *,
         transport: httpx.BaseTransport | None = None,
         timeout: float = 10.0,
+        token: str | None = None,
     ) -> None:
         self.base_url = (base_url or api_url()).rstrip("/")
-        self._client = httpx.Client(base_url=self.base_url, transport=transport, timeout=timeout)
+        token = api_token() if token is None else token
+        # Sent only when set. The token itself is never logged or printed.
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        self._client = httpx.Client(
+            base_url=self.base_url, transport=transport, timeout=timeout, headers=headers
+        )
 
     def close(self) -> None:
         self._client.close()

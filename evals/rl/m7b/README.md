@@ -26,3 +26,28 @@ the local run archive. A separate Hugging Face model repository could host
 the adapter later. The tokenizer files, `training_args.bin`, and `full.log`
 also stay in the run archive. The committed JSON and Parquet contain the data
 used for this report.
+
+## vLLM serving check
+
+After the run, the adapter was served with vLLM and evaluated through Conductor's
+`openai_compat` provider on the same held-out sets.
+
+| File | Contents |
+| --- | --- |
+| [`vllm-eval.json`](vllm-eval.json) | `conductor rl eval --provider openai_compat` output: per-task scores and paired intervals |
+| [`vllm-run.json`](vllm-run.json) | vLLM version, GPU, serve and eval commands, and the agent tool-use check |
+
+| Held-out set | Per model | Base pass@1 | Adapter pass@1 | Gain, points (95% CI) |
+| --- | --- | --- | --- | --- |
+| Seen families (`heldout`) | 50 tasks × 4 samples | 62.5% | 94.0% | +31.5 [20.0, 43.5] |
+| Unseen families (`heldout_unseen`) | 30 tasks × 4 samples | 67.5% | 74.2% | +6.7 [-4.2, 17.5] |
+
+Gains are absolute differences in percentage points, with a paired bootstrap
+95% CI over tasks (10,000 resamples, seed 1).
+
+- This checks that the adapter loads in vLLM and that Conductor routes to it through `openai_compat`.
+- The numbers agree with the HF run within sampling noise: completions are sampled at temperature with k=4, and each set's interval overlaps the HF run's interval.
+- The headline result stays the HF run in [`summary.json`](summary.json).
+- Agentic tool use through Conductor with this 1.5B adapter is not verified. The one agent run (`agent_check` in `vllm-run.json`) produced its tool call as JSON in plain text, not as a structured tool call, so the requested file was not created.
+
+[ADR 0017](../../../docs/adr/0017-vllm-serving-check.md)

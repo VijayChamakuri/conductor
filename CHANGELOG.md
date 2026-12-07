@@ -9,12 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- M7 vLLM GPU serving check: `evals/rl/m7b/vllm-eval.json`, `evals/rl/m7b/vllm-run.json`, a section in `evals/rl/m7b/README.md`, and [ADR 0017](docs/adr/0017-vllm-serving-check.md). Serving and routing are verified on GPU; agentic tool use with this adapter is not.
 - M7b GPU run results. Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). [Run data](evals/rl/m7b/) · [ADR 0016](docs/adr/0016-m7b-results.md)
 - RL gym pipeline (milestone 7a, ADR 0015, `docs/rl.md`): a seeded code-fix task gym with 2-3 bug variants per family and three committed splits (`train` 200 and `heldout` 50 from the same 9 families, `heldout_unseen` 30 from 3 families never trained on), a sandboxed verifiable reward, episodes recorded as runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export, a GRPO + LoRA trainer, held-out eval that scores each held-out set separately with its own paired bootstrap (10,000 resamples, seed 1), the vLLM serving path through `openai_compat`, `conductor rl gym|train|eval|export|smoke` (`rl eval --split heldout|heldout_unseen|both`), the optional `rl` extra, `scripts/rl-gpu-run.sh` (pilot mode with a wall-time projection by default), and a CPU `rl-smoke` CI job.
 
 ### Changed
 
 - Every third-party GitHub Action in every workflow is pinned to a full commit SHA, with its version in a trailing comment.
+
+### Fixed
+
+- The `vllm serve` command in `docs/rl.md` adds `--max-lora-rank 16`, `--max-model-len 4096`, `--enable-auto-tool-choice`, and `--tool-call-parser hermes`.
 
 ## [0.2.0] - 2026-12-06
 

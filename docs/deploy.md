@@ -18,7 +18,7 @@ compose network only:  postgres, api, worker (+ gVisor sandboxes), viewer, otel-
 - A private S3 bucket for trajectory exports: public access blocked, SSE-S3, versioned, noncurrent versions expire after 30 days, TLS only.
 - The instance role can read and write that bucket and read SSM parameters under `/conductor/`. Nothing else.
 - Daily EBS snapshots of the root volume, 7 kept, by Data Lifecycle Manager.
-- An AWS Budgets email alert at 20, 50, and 80 USD of actual monthly spend. The budget covers the whole account.
+- An AWS Budgets email alert at 20, 50, and 80 USD of actual monthly spend before credits, so the alerts fire even while credits pay the bill. The budget covers the whole account.
 - Terraform state is local (`infra/terraform/terraform.tfstate`, gitignored).
 
 ## Cost estimate
@@ -54,7 +54,7 @@ Every secret is a SecureString parameter under `/conductor/`, read by `ops/deplo
 | `/conductor/github-app-private-key` | for the App | GitHub App JWTs (multi-line PEM) |
 | `/conductor/github-webhook-secret` | for the App | webhook signature check |
 | `/conductor/github-oauth-client-secret` | for `playground_auth = "github"` | GitHub sign-in |
-| `/conductor/playground-invite-codes` | for `playground_auth = "invite"` | comma-separated codes |
+| `/conductor/playground-invite-codes` | for `playground_auth = "invite"` | comma-separated codes, each 24+ characters |
 
 Create them once, before the first deploy. The values are read from your shell, so they do not land in the command history file. Replace the ALL_CAPS names.
 
@@ -65,6 +65,12 @@ aws ssm put-parameter --region us-east-2 --name /conductor/anthropic-api-key --t
 aws ssm put-parameter --region us-east-2 --name /conductor/github-app-private-key --type SecureString --value "file://PATH_TO_APP_PRIVATE_KEY.pem"
 aws ssm put-parameter --region us-east-2 --name /conductor/github-webhook-secret --type SecureString --value "$(openssl rand -hex 32)"
 aws ssm put-parameter --region us-east-2 --name /conductor/playground-invite-codes --type SecureString --value "INVITE_CODE_1,INVITE_CODE_2"
+```
+
+Each invite code must be at least 24 characters; the API refuses to start in invite mode with an empty list or a shorter code. Generate one code per invited person with:
+
+```zsh
+openssl rand -hex 16
 ```
 
 Non-secret settings (repositories, App id, dry run, playground mode, daily cap) are Terraform variables and land in `/etc/conductor/config.env` on the node.

@@ -53,6 +53,7 @@ export interface PlaygroundConfig {
 }
 
 export const PLAYGROUND_MAX_RUN_DOLLARS = "0.05";
+export const MIN_INVITE_CODE_LENGTH = 24;
 
 export class ConfigError extends Error {}
 
@@ -114,6 +115,16 @@ export function loadPlaygroundConfig(env: NodeJS.ProcessEnv = process.env): Play
   if (auth !== "off" && auth !== "github" && auth !== "invite") {
     throw new ConfigError(`PLAYGROUND_AUTH must be github, invite, or off, got ${auth}`);
   }
+  const inviteCodes = list(env.CONDUCTOR_PLAYGROUND_INVITE_CODES);
+  if (
+    auth === "invite" &&
+    (inviteCodes.length === 0 || inviteCodes.some((code) => code.length < MIN_INVITE_CODE_LENGTH))
+  ) {
+    // Names the rule only: a code never appears in an error or a log.
+    throw new ConfigError(
+      `PLAYGROUND_AUTH=invite needs CONDUCTOR_PLAYGROUND_INVITE_CODES with every code at least ${String(MIN_INVITE_CODE_LENGTH)} characters`,
+    );
+  }
   const runMaxDollars = dollars(
     env.CONDUCTOR_PLAYGROUND_RUN_MAX_USD,
     PLAYGROUND_MAX_RUN_DOLLARS,
@@ -126,7 +137,7 @@ export function loadPlaygroundConfig(env: NodeJS.ProcessEnv = process.env): Play
   }
   return {
     auth,
-    inviteCodes: list(env.CONDUCTOR_PLAYGROUND_INVITE_CODES),
+    inviteCodes,
     oauthClientId: env.CONDUCTOR_GITHUB_OAUTH_CLIENT_ID?.trim() ?? "",
     oauthClientSecret: env.CONDUCTOR_GITHUB_OAUTH_CLIENT_SECRET ?? "",
     publicUrl: (env.CONDUCTOR_PUBLIC_URL?.trim() ?? "").replace(/\/+$/, ""),

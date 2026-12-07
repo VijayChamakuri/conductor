@@ -1,0 +1,16 @@
+[Unit]
+Description=Conductor production stack (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/conductor
+ExecStart=/opt/conductor/ops/deploy/start.sh
+ExecStop=/opt/conductor/ops/deploy/compose.sh down
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

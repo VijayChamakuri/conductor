@@ -28,7 +28,16 @@ results/
 # Local SWE-bench campaign lock
 evals/swebench/**/.lock
 
-# RL trajectories (conductor rl export). Local only; S3 is milestone 8.
+# RL trajectories (conductor rl export). Local, or S3 with --dest s3://.
 trajectories/
 # RL adapters and training output.
 rl-runs/
+
+# Terraform (infra/terraform, ADR 0018): local state and real variable values
+# never leave the operator's machine. .terraform.lock.hcl is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+tfplan

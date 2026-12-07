@@ -1,0 +1,11 @@
+{
+  "pilot_steps": 10,
+  "steps_per_minute": 1.267,
+  "model_seconds_per_step": 11.803,
+  "scoring_seconds_per_completion": 1.1115,
+  "full_steps": 200,
+  "eval_completions": 640,
+  "projected_train_hours": 2.63,
+  "projected_eval_hours": 0.26,
+  "projected_total_hours": 2.89
+}

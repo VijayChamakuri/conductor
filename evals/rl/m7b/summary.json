@@ -1,0 +1,37 @@
+{
+  "train_steps": 200,
+  "train_seconds": 9056.022,
+  "steps_per_minute": 1.325,
+  "scoring_seconds_per_completion": 1.1117,
+  "total_wall_seconds": 10227,
+  "sets": {
+    "heldout": {
+      "base_pass_at_1": 0.675,
+      "adapter_pass_at_1": 0.93,
+      "adapter_minus_base": {
+        "mean": 0.255,
+        "ci_95": [
+          0.155,
+          0.365
+        ],
+        "resamples": 10000,
+        "seed": 1,
+        "unit": "task"
+      }
+    },
+    "heldout_unseen": {
+      "base_pass_at_1": 0.7083333333333334,
+      "adapter_pass_at_1": 0.6833333333333333,
+      "adapter_minus_base": {
+        "mean": -0.025,
+        "ci_95": [
+          -0.125,
+          0.06666666666666667
+        ],
+        "resamples": 10000,
+        "seed": 1,
+        "unit": "task"
+      }
+    }
+  }
+}

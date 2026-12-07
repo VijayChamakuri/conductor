@@ -1,0 +1,18 @@
+{
+  "action": "created",
+  "issue": {
+    "number": 42,
+    "title": "parse() crashes on an empty string",
+    "body": "Calling parse(\"\") raises IndexError instead of returning None.",
+    "user": { "login": "octo-user", "type": "User" },
+    "state": "open"
+  },
+  "comment": {
+    "body": "/conductor triage\nPlease take a look.",
+    "user": { "login": "octo-maintainer", "type": "User" },
+    "author_association": "MEMBER"
+  },
+  "repository": { "full_name": "octo-org/demo", "private": false },
+  "installation": { "id": 1001 },
+  "sender": { "login": "octo-maintainer", "type": "User" }
+}

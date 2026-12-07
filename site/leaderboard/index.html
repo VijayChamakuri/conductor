@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conductor Leaderboard</title>
+<style>
+:root { --bg: #ffffff; --fg: #1d1d1f; --muted: #5f6368; --line: #e3e3e6; --accent: #2457c5; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111214; --fg: #ececee; --muted: #a0a3a8; --line: #2c2e33; --accent: #8fb1ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 880px; margin: 0 auto; padding: 32px 16px 48px; }
+h1 { font-size: 1.6rem; margin: 0 0 4px; }
+h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+p { color: var(--muted); margin: 4px 0 12px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line);
+  white-space: nowrap; }
+th { font-weight: 600; font-size: 0.9rem; color: var(--muted); }
+code { font: 0.9em ui-monospace, SFMono-Regular, Menlo, monospace; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+<h1>Conductor leaderboard</h1>
+<p>Generated from committed eval JSON by <code>scripts/leaderboard.py</code>. Every result shows its mean, its 95% confidence interval, and n.</p>
+
+<h2>SWE-bench Lite</h2>
+<p>Pinned instances graded by the official harness. The CI resamples instances with all their seeds together (10,000 resamples, seed 1). Source: <a href="https://github.com/VijayChamakuri/conductor/blob/main/evals/swebench-lite-20.json"><code>evals/swebench-lite-20.json</code></a>.</p>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Mean <code>pass@1</code></th><th>95% CI</th><th>n</th><th>Cost</th></tr></thead><tbody><tr><td><code>claude-haiku-5-5</code></td><td>53.3%</td><td>[33.3%, 71.7%]</td><td>20 instances × 3 seeds</td><td>$0.31</td></tr><tr><td><code>gemini-3.1-flash-lite</code></td><td>5.0%</td><td>[0.0%, 10.0%]</td><td>20 instances × 3 seeds</td><td>$0.00</td></tr></tbody></table></div>
+
+<h2>RL gym: GRPO + LoRA</h2>
+<p>Base model <code>Qwen/Qwen2.5-Coder-1.5B-Instruct</code> against base + adapter on generated code-fix tasks. Seen and unseen task families are separate rows, never pooled. Gains are absolute differences in percentage points, with a paired bootstrap CI over tasks (10,000 resamples, seed 1). Source: <a href="https://github.com/VijayChamakuri/conductor/tree/main/evals/rl/m7b"><code>evals/rl/m7b/</code></a>.</p>
+<div class="scroll"><table><thead><tr><th>Held-out set</th><th>n</th><th>Base <code>pass@1</code></th><th>Adapter <code>pass@1</code></th><th>Gain, points</th><th>95% CI, points</th></tr></thead><tbody><tr><td>Seen families (heldout)</td><td>50 tasks × 4 samples</td><td>67.5%</td><td>93.0%</td><td>+25.5</td><td>[15.5, 36.5]</td></tr><tr><td>Unseen families (heldout_unseen)</td><td>30 tasks × 4 samples</td><td>70.8%</td><td>68.3%</td><td>-2.5</td><td>[-12.5, 6.7]</td></tr></tbody></table></div>
+</main>
+</body>
+</html>

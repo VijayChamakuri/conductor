@@ -9,12 +9,22 @@
  *   POST /runs/:id/cancel   append RunFailed and cancel the live job
  *   POST /runs/:id/resume   queue a new job unless one is live
  *   GET  /healthz           database reachable and migrated
+ *   POST /github/webhook    GitHub App deliveries (github.ts), when configured
+ *   *    /playground/api/*  playground sessions and runs (playground.ts)
+ *
+ * With CONDUCTOR_API_TOKEN set, every route except the webhook and the
+ * playground needs `Authorization: Bearer TOKEN` (auth.ts).
  */
 
 import Fastify, { LogController, type FastifyInstance, type FastifyReply } from "fastify";
 import type { z } from "zod";
 
+import { registerTokenAuth } from "./auth.js";
+import type { GithubConfig, PlaygroundConfig } from "./config.js";
 import type { Pool } from "./db.js";
+import { registerGithubWebhook } from "./github.js";
+import type { Fetch, GithubClient } from "./githubClient.js";
+import { registerPlayground } from "./playground.js";
 import { loadPricing, type Pricing } from "./defaults.js";
 import { instrumentRoutes, submittedTraceparent, type Telemetry } from "./otel.js";
 import { priceProblem } from "./pricing.js";
@@ -36,6 +46,10 @@ export interface AppOptions {
   pricing?: Pricing;
   logger?: boolean;
   telemetry?: Telemetry | undefined;
+  /** Empty or absent: no auth (the local default). */
+  apiToken?: string;
+  github?: { config: GithubConfig; client: GithubClient } | undefined;
+  playground?: { config: PlaygroundConfig; fetch?: Fetch } | undefined;
 }
 
 export function buildApp({
@@ -44,6 +58,9 @@ export function buildApp({
   pricing = loadPricing(),
   logger = false,
   telemetry,
+  apiToken = "",
+  github,
+  playground,
 }: AppOptions): FastifyInstance {
   const app = Fastify({
     logger,
@@ -51,6 +68,9 @@ export function buildApp({
     logController: new LogController({ disableRequestLogging: true }),
   });
   if (telemetry) instrumentRoutes(app, telemetry.tracer);
+  registerTokenAuth(app, apiToken);
+  if (github) registerGithubWebhook(app, pool, github.config, github.client, systemPrompt);
+  if (playground) registerPlayground(app, pool, playground.config, systemPrompt, playground.fetch);
 
   app.setErrorHandler(async (err, _request, reply) => {
     if (err instanceof NotFound) {

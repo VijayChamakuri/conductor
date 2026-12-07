@@ -1,0 +1,13 @@
+{
+  "action": "opened",
+  "issue": {
+    "number": 44,
+    "title": "Dependency update",
+    "body": "Automated.",
+    "user": { "login": "renovate[bot]", "type": "Bot" },
+    "state": "open"
+  },
+  "repository": { "full_name": "octo-org/demo", "private": false },
+  "installation": { "id": 1001 },
+  "sender": { "login": "renovate[bot]", "type": "Bot" }
+}

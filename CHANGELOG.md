@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Milestone 8a deploy pipeline, built and tested at $0 with no AWS call ([ADR 0018](docs/adr/0018-single-node-ec2-deploy.md), [docs/deploy.md](docs/deploy.md)):
+  - `infra/terraform/`: one EC2 node (t3.large, standard credits, IMDSv2, encrypted gp3), an Elastic IP, SSH only from `ssh_cidr`, a private versioned S3 bucket, a least-privilege instance role, daily snapshots keeping 7, and budget alerts at 20, 50, and 80 USD. Local state.
+  - cloud-init bootstrap with Docker and gVisor; secrets from SSM Parameter Store at start; `docker-compose.prod.yml` with Caddy as the only published service.
+  - API bearer-token auth (`CONDUCTOR_API_TOKEN`); the CLI sends it.
+  - A node-wide daily spend cap checked before every uncached paid model call (`CONDUCTOR_DAILY_SPEND_CAP_USD`, default 1.00 USD; BudgetExceeded `daily_spend_cap`; migration 008).
+  - A GitHub App webhook that triages issues in a read-only sandbox and leaves one comment, dry run by default ([docs/github-app.md](docs/github-app.md), migration 009).
+  - A playground with GitHub or invite sign-in, a 0.05 USD per-run cap, and 5 runs per user per day (migration 010).
+  - `conductor rl export --dest s3://BUCKET/PREFIX` with content-hash keys (the `deploy` extra), `scripts/leaderboard.py`, `conductor deploy report`, `scripts/deploy.sh`, `scripts/teardown.sh`, and a `terraform` CI job.
 - M7 vLLM GPU serving check: `evals/rl/m7b/vllm-eval.json`, `evals/rl/m7b/vllm-run.json`, a section in `evals/rl/m7b/README.md`, and [ADR 0017](docs/adr/0017-vllm-serving-check.md). Serving and routing are verified on GPU; agentic tool use with this adapter is not.
 - M7b GPU run results. Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). [Run data](evals/rl/m7b/) · [ADR 0016](docs/adr/0016-m7b-results.md)
 - RL gym pipeline (milestone 7a, ADR 0015, `docs/rl.md`): a seeded code-fix task gym with 2-3 bug variants per family and three committed splits (`train` 200 and `heldout` 50 from the same 9 families, `heldout_unseen` 30 from 3 families never trained on), a sandboxed verifiable reward, episodes recorded as runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export, a GRPO + LoRA trainer, held-out eval that scores each held-out set separately with its own paired bootstrap (10,000 resamples, seed 1), the vLLM serving path through `openai_compat`, `conductor rl gym|train|eval|export|smoke` (`rl eval --split heldout|heldout_unseen|both`), the optional `rl` extra, `scripts/rl-gpu-run.sh` (pilot mode with a wall-time projection by default), and a CPU `rl-smoke` CI job.

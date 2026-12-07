@@ -40,7 +40,7 @@ The answer runs in the existing sandbox (ADR 0013): Docker by default, no networ
 
 - Each rollout (training) and each sample (evaluation) is written as a finished run: RunStarted, ModelRequested, ModelResponded, RunCompleted. It uses provider `hf`, a local transformers model priced at zero, and the viewer, `conductor show`, and `conductor diff` read it like any other run.
 - The reward is a verdict computed after the run, so it goes in `rl_rewards` keyed by run id (migration 006). The append-only log and the fold are unchanged. `hf` is in the run contracts but not in the CLI's or the API's provider lists: nothing can submit or resume an `hf` run.
-- `conductor rl export` writes a sorted, atomic Parquet snapshot of every episode under `trajectories/` with the schema in `src/conductor/rl/export.py`. Running it twice writes the same rows. S3 is milestone 8.
+- `conductor rl export` writes a sorted, atomic Parquet snapshot of every episode under `trajectories/` with the schema in `src/conductor/rl/export.py`. Running it twice writes the same rows. `--dest s3://BUCKET/PREFIX` uploads it under a content-hash key (ADR 0018).
 
 **GRPO with a LoRA adapter.**
 

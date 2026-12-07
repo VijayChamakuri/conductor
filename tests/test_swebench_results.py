@@ -95,7 +95,9 @@ def test_list_price_equivalent_is_explained_not_dashed() -> None:
 def test_committed_benchmark_doc_matches_the_committed_json() -> None:
     payload = json.loads((ROOT / "evals" / "swebench-lite-20.json").read_text(encoding="utf-8"))
     text = render(payload)
-    assert (ROOT / "docs" / "benchmarks.md").read_text(encoding="utf-8") == text
+    doc = (ROOT / "docs" / "benchmarks.md").read_text(encoding="utf-8")
+    swebench, _, _ = doc.partition("\n## M7b RL results\n")
+    assert swebench == text
     haiku, gemini = payload["models"]["anthropic"], payload["models"]["gemini"]
     assert sum(row["resolved"] for row in haiku["attempts"]) == 32
     assert sum(row["resolved"] for row in gemini["attempts"]) == 3

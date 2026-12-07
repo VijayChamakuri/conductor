@@ -51,3 +51,18 @@ time_budget may therefore have been cut short by waiting rather than by work.
   SWE-bench harness.
 - The subset is 20 instances, so the confidence
   intervals are wide.
+
+## M7b RL results
+
+For the generated code-fix tasks, paired bootstrap confidence intervals use
+10,000 task resamples with seed 1. Gains are absolute
+percentage-point differences, shown as percentages.
+
+| Held-out set | Per model | Base pass@1 | Adapter pass@1 | Gain (95% CI) |
+| --- | --- | --- | --- | --- |
+| Seen families (`heldout`) | 50 tasks × 4 samples | 67.5% | 93.0% | +25.5% [15.5%, 36.5%] |
+| Unseen families (`heldout_unseen`) | 30 tasks × 4 samples | 70.8% | 68.3% | -2.5% [-12.5%, 6.7%] |
+
+The gain is concentrated in tasks from training families. The unseen-family
+interval spans zero. [Run summary](../evals/rl/m7b/summary.json) ·
+[RL run guide](rl.md) · [ADR 0016](adr/0016-m7b-results.md)

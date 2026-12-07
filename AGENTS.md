@@ -278,7 +278,7 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 | Warm start | p50 229.6 ms with the warm pool vs 301.4 ms cold, no-op tool call, Apple M2 + Docker Desktop (`evals/warm-start.json`) |
 | Concurrency | 100 runs, 4 workers, 0 lost steps, 68.16 runs/s on an Apple M2 laptop (`evals/load.json`); cloud INSTANCE_TYPE node not measured |
 | Agent quality | SWE-bench Lite (20 instances, 3 seeds): `claude-haiku-5-5` 53.3% [33.3%, 71.7%], `gemini-3.1-flash-lite` 5.0% (`evals/swebench-lite-20.json`) |
-| RL gain | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5% (95% CI [15.5%, 36.5%]). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5% (95% CI [-12.5%, 6.7%]). (`evals/rl/m7b/summary.json`) |
+| RL gain | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). (`evals/rl/m7b/summary.json`) |
 
 ## 7. Standing rules (non-negotiable)
 

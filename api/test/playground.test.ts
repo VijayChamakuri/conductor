@@ -163,6 +163,40 @@ describe("configuration", () => {
     expect(() => loadPlaygroundConfig({ CONDUCTOR_PLAYGROUND_RUN_MAX_USD: "0.06" })).toThrow(ConfigError);
     expect(() => loadPlaygroundConfig({ PLAYGROUND_AUTH: "password" })).toThrow(ConfigError);
   });
+
+  it("refuses invite mode with an empty code list", () => {
+    expect(() => loadPlaygroundConfig({ PLAYGROUND_AUTH: "invite" })).toThrow(ConfigError);
+    expect(() =>
+      loadPlaygroundConfig({ PLAYGROUND_AUTH: "invite", CONDUCTOR_PLAYGROUND_INVITE_CODES: " , " }),
+    ).toThrow(ConfigError);
+  });
+
+  it("refuses one short code and does not name it", () => {
+    const long = "a".repeat(24);
+    const short = "b".repeat(23);
+    let message = "";
+    try {
+      loadPlaygroundConfig({
+        PLAYGROUND_AUTH: "invite",
+        CONDUCTOR_PLAYGROUND_INVITE_CODES: `${long},${short}`,
+      });
+    } catch (err) {
+      expect(err).toBeInstanceOf(ConfigError);
+      message = err instanceof Error ? err.message : "";
+    }
+    expect(message).toContain("at least 24 characters");
+    expect(message).not.toContain(short);
+    expect(message).not.toContain(long);
+  });
+
+  it("accepts codes of 24 characters or more", () => {
+    const codes = ["a".repeat(24), "c".repeat(32)];
+    const valid = loadPlaygroundConfig({
+      PLAYGROUND_AUTH: "invite",
+      CONDUCTOR_PLAYGROUND_INVITE_CODES: codes.join(","),
+    });
+    expect(valid.inviteCodes).toEqual(codes);
+  });
 });
 
 describe("GitHub OAuth", () => {

@@ -25,6 +25,7 @@ Milestone 8 runs Conductor in public for a short live window (14 days planned): 
 
 - One node is one failure domain. Postgres lives on it; daily EBS snapshots (7 kept) and the S3 export at teardown are the backups. That fits a 14-day window, not a service with an uptime promise.
 - The worker container mounts the Docker socket to start sandboxes, which makes it root on the node. The sandboxes themselves run under gVisor with no capabilities, no credentials, and egress only through the allowlist proxy. Splitting the worker from the Docker daemon would need a second host or a socket proxy; on one node it buys little.
+- IMDS hop limit 2 lets containers reach the instance metadata service, so the worker can use the instance role to write S3 exports. The cost: any container on the node (api, viewer, caddy) could obtain the same role, which reads the `/conductor/*` parameters and the trajectory bucket. Accepted on one node. A later hardening is a `DOCKER-USER` iptables rule that allows 169.254.169.254 only from the worker.
 - The checkout and the workspace root are mounted into the worker at the same paths as on the host, because the worker hands those paths to Docker as bind sources.
 - The budget alert covers the whole AWS account, not only these resources: tag-based budgets need cost allocation tags activated first.
 - Kubernetes, multiple nodes, and remote state are out of scope. Moving to them would start from the same images.

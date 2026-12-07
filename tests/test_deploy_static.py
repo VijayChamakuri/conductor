@@ -90,6 +90,7 @@ def test_budget_alerts_at_20_50_80_usd_by_email() -> None:
     (budget,) = _blocks(source, "resource", "aws_budgets_budget").values()
     assert "subscriber_email_addresses = [var.budget_email]" in budget
     assert '"ABSOLUTE_VALUE"' in budget
+    assert "include_credit = false" in budget
     assert re.search(r"default\s*=\s*\[20, 50, 80\]", (TF / "variables.tf").read_text())
 
 

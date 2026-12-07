@@ -1,6 +1,6 @@
 # RL gym
 
-Milestone 7a: the pipeline from tasks to a trained LoRA adapter, proven at $0 on a Mac with a tiny random model. The paid GPU run is milestone 7b and has not happened, so there are no learning results yet. The design is in [ADR 0015](adr/0015-rl-gym.md).
+Milestone 7a verified the pipeline on a Mac with a tiny random model. Milestone 7b trained a LoRA adapter on a GPU and evaluated it on two held-out sets. [ADR 0015](adr/0015-rl-gym.md) describes the gym and [ADR 0016](adr/0016-m7b-results.md) records the results.
 
 ```text
 evals/rl/train.jsonl (200)          ──► conductor rl train ──► LoRA adapter ──► vLLM --enable-lora ──► openai_compat
@@ -122,9 +122,46 @@ An ordinary run can use the served adapter too:
 uv run conductor run "Create hello.txt" --model openai_compat:conductor-rl --base-url http://127.0.0.1:8000/v1 --price-in 0 --price-out 0 --direct
 ```
 
-CI tests this routing against a stub OpenAI-compatible server (`tests/test_rl_pipeline.py`), not against vLLM.
+CI tests this routing against a stub OpenAI-compatible server (`tests/test_rl_pipeline.py`). A vLLM serving check on the GPU remains open.
 
-## The M7b GPU run (not run yet)
+## The M7b GPU run
+
+### Results
+
+| Held-out set | Per model | Base pass@1 | Adapter pass@1 | Gain, points (95% CI) |
+| --- | --- | --- | --- | --- |
+| Seen families (`heldout`) | 50 tasks × 4 samples | 67.5% | 93.0% | +25.5 [15.5, 36.5] |
+| Unseen families (`heldout_unseen`) | 30 tasks × 4 samples | 70.8% | 68.3% | -2.5 [-12.5, 6.7] |
+
+Each task's pass@1 is the fraction of its samples that pass.
+Gains are absolute differences in percentage points.
+Each set has its own paired bootstrap interval (10,000 resamples, seed 1, unit task).
+Pass@1 improved on new tasks from training families. The unseen-family interval
+spans zero, so the run found no measurable transfer to `palindrome`,
+`index_of_max`, and `long_words`. These families share bug kinds with training.
+
+The run started on 2026-12-06 (UTC) at commit `0764309` on Lambda Cloud 1x NVIDIA RTX A6000 48 GB.
+It used [`configs/rl/m7b.toml`](../configs/rl/m7b.toml), `Qwen/Qwen2.5-Coder-1.5B-Instruct`,
+and `k=4` per task per model. Scoring ran sequentially in Docker.
+The on-demand rate was $1.09/hour.
+
+The pilot projected **2.89 hours** for training and evaluation.
+The full script measured **10,227 seconds** (2.84 hours)
+from training through Parquet export, equivalent to $3.10 at that rate.
+The actual bill also includes setup and the pilot. Sequential Docker scoring
+accounted for 78.6% of training time.
+[Summary](../evals/rl/m7b/summary.json) · [Per-task scores](../evals/rl/m7b/eval.json) ·
+[Run facts](../evals/rl/m7b/run.json) · [Pilot projection](../evals/rl/m7b/pilot-projection.json) ·
+[Training record](../evals/rl/m7b/train.json)
+
+### Reproduce
+
+Use a fresh database if you need an export containing only the reproduction's
+episodes. Check out the run commit in a dedicated checkout before starting:
+
+```zsh
+git checkout --detach 0764309
+```
 
 On a fresh Linux box with an NVIDIA GPU, Docker, git, and uv, first the pilot (the default). It trains 10 steps with `configs/rl/m7b.toml`, times model work and sandbox scoring separately, prints steps per minute, scoring seconds per completion, and the projected wall hours for the full config's steps plus both held-out eval sets, writes `rl-runs/m7b-STAMP/pilot/projection.json`, and stops:
 

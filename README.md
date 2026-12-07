@@ -1,6 +1,6 @@
 # Conductor
 
-Conductor is an open-source durable runtime for AI agents, with an eval harness, and an RL gym in progress. Every agent step is an event in Postgres. A crashed worker's run is picked up by another worker from the last committed step, without paying for completed model calls again. Tools run in fresh sandboxed containers, every run has dollar, token, and time budgets, and agents are scored on SWE-bench Lite with the official harness.
+Conductor is an open-source durable runtime for AI agents, with an eval harness, and an RL gym. Every agent step is an event in Postgres. A crashed worker's run is picked up by another worker from the last committed step, without paying for completed model calls again. Tools run in fresh sandboxed containers, every run has dollar, token, and time budgets, and agents are scored on SWE-bench Lite with the official harness.
 
 The 2-minute demo:
 
@@ -98,9 +98,10 @@ Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-li
 
 Done: the event-sourced runtime, the TypeScript API and Python workers, the model router, the sandbox, observability, and the SWE-bench Lite harness and results. [CHANGELOG.md](CHANGELOG.md) lists them by release, and [docs/adr](docs/adr) records the design decisions.
 
+- **RL gym (M7b done).** Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). GPU verification of vLLM serving remains open. [RL run guide](docs/rl.md) · [ADR 0016](docs/adr/0016-m7b-results.md)
+
 In progress:
 
-- **RL gym (M7)**: in progress (pipeline built, GPU run pending). Generated code-fix tasks, a sandboxed verifiable reward, GRPO with LoRA, held-out eval with a paired bootstrap, and Parquet export all run end to end on a Mac with a tiny random model at $0 ([docs/rl.md](docs/rl.md), [ADR 0015](docs/adr/0015-rl-gym.md)). No learning result exists until the GPU run (M7b).
 - **AWS deploy and GitHub App (M8)**: in progress. Terraform on AWS, and a GitHub App on a few open-source repositories.
 
 ## License

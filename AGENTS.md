@@ -61,7 +61,7 @@ The API and orchestrator are TypeScript and the workers are Python, as this blue
 
 ## 4. Current state
 
-What is true on `main` once the Milestone 7a PR (#19) is merged.
+Current capabilities and measured results.
 
 ### Done
 
@@ -139,7 +139,7 @@ What is true on `main` once the Milestone 7a PR (#19) is merged.
 - Sandboxed verifiable reward (1.0 correct + 0.1 format; timeouts and crashes 0; expected values stay on the host), episodes recorded as `hf` runs with rewards in `rl_rewards` (migrations 006 and 007), idempotent Parquet export to `trajectories/`, GRPO + LoRA trainer (TRL, PEFT; `configs/rl/*.toml`; CUDA then MPS then CPU; model and sandbox-scoring time recorded separately), and serving through `openai_compat` (vLLM `--enable-lora`; tested against a stub).
 - `conductor rl eval --split heldout|heldout_unseen|both` scores each held-out set separately, base and adapter, each with its own paired bootstrap 95% CI over tasks (10,000 resamples, seed 1). Seen and unseen results are never pooled.
 - `conductor rl gym|train|eval|export|smoke`; `rl gym --check` regenerates all three splits and compares. Dependencies in the optional `rl` extra.
-- `scripts/rl-gpu-run.sh` is the M7b run; it has not been run. By default it is a pilot (`RL_PILOT_STEPS=10`) that prints steps per minute, scoring seconds per completion, and projected wall hours, then stops. `RL_PILOT_STEPS=0` is the full run.
+- `scripts/rl-gpu-run.sh` completed one full M7b run on 2026-12-06 on Lambda Cloud 1x NVIDIA RTX A6000 48 GB. By default the script runs a pilot (`RL_PILOT_STEPS=10`) and prints throughput and projected wall hours. `RL_PILOT_STEPS=0` selects the full run.
 
 ### Not done (gaps to the blueprint)
 
@@ -149,7 +149,7 @@ What is true on `main` once the Milestone 7a PR (#19) is merged.
 - The API has no authentication. It binds to localhost.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. No RL training result yet (the GPU run, M7b, is pending; the smoke uses a random model and shows no learning). Trajectories are local Parquet, not S3. No Terraform, no GitHub App, no docs site.
+- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). The vLLM serving check on a GPU remains open. Trajectories are local Parquet, not S3. No Terraform, no GitHub App, no docs site.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -263,7 +263,7 @@ In order. One PR each. Each needs Vijay's merge.
 4. **Sandbox**: done (PR #11). gVisor runtime (Firecracker considered and skipped, see ADR 0013), limits, egress allowlist, warm pool, Playwright tool, sandbox security tests, warm-start p50, load test.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
 6. **SWE-bench Lite**: done (PRs #13 to #17). Harness, Gemini wiring smoke, and both full campaigns graded; results in `docs/benchmarks.md`.
-7. **RL gym**: in progress (pipeline built, GPU run pending). 7a ($0, PR #19): verifiable-reward gym with seen and unseen held-out sets, GRPO + LoRA, held-out eval with CI, local Parquet, vLLM serving path. 7b (**COSTS MONEY**, needs Vijay's OK and an estimate): `scripts/rl-gpu-run.sh` on one GPU; publish the held-out before/after even if flat; Parquet on S3 moves to M8.
+7. **RL gym** done. M7a (PR #19) built the reward, trainer, separate held-out sets, and local Parquet export. M7b ran on one GPU and published the two results ([ADR 0016](docs/adr/0016-m7b-results.md)). GPU vLLM verification is open. Parquet on S3 moves to M8.
 8. **COSTS MONEY**: Terraform on AWS, GitHub App on 3-5 OSS repos, public leaderboard, playground with budget caps, write-up.
 9. **Docs site, ADR cleanup, semver release, final resume numbers.**
 
@@ -278,7 +278,7 @@ Fill these only with measured results, each with its raw JSON and the exact comm
 | Warm start | p50 229.6 ms with the warm pool vs 301.4 ms cold, no-op tool call, Apple M2 + Docker Desktop (`evals/warm-start.json`) |
 | Concurrency | 100 runs, 4 workers, 0 lost steps, 68.16 runs/s on an Apple M2 laptop (`evals/load.json`); cloud INSTANCE_TYPE node not measured |
 | Agent quality | SWE-bench Lite (20 instances, 3 seeds): `claude-haiku-5-5` 53.3% [33.3%, 71.7%], `gemini-3.1-flash-lite` 5.0% (`evals/swebench-lite-20.json`) |
-| RL gain | in progress: seen-family held-out A% to B% and unseen-family held-out C% to D%, each with its own CI, after the M7b GPU run (pipeline built in 7a) |
+| RL gain | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). (`evals/rl/m7b/summary.json`) |
 
 ## 7. Standing rules (non-negotiable)
 

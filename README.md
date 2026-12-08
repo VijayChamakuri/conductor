@@ -24,6 +24,8 @@ Runtime, each from its committed JSON:
 | Worker-kill chaos through the API | 20/20 runs resumed by a second worker, 0 lost or duplicated steps | [`evals/chaos-worker.json`](evals/chaos-worker.json) |
 | Replay determinism | 20/20 recorded runs fold to identical state | [`evals/replay-determinism.json`](evals/replay-determinism.json) |
 | Load (Apple M2, fake provider) | 100/100 runs, 4 workers, 68.16 runs/s, p50 616.7 ms | [`evals/load.json`](evals/load.json) |
+| Load (AWS t3.large, fake provider) | 100/100 runs, 4 workers, 13.36 runs/s, p50 5006.6 ms | [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json) |
+| Live GitHub triage (one test repo) | 3 issues, 3 comments posted, 8 runs, 0.00551400 USD model spend | [`evals/deploy/m8b-report.json`](evals/deploy/m8b-report.json) |
 | Sandbox warm start (Apple M2, Docker Desktop) | no-op tool call p50 229.6 ms warm vs 301.4 ms cold | [`evals/warm-start.json`](evals/warm-start.json) |
 | CI eval gate (fake provider) | 20/20 tasks, $0, 1260 tokens | [`evals/baseline.json`](evals/baseline.json) |
 

@@ -167,7 +167,7 @@ export function registerPlayground(
         });
         const tokenBody = (await exchanged.json()) as { access_token?: unknown };
         if (!exchanged.ok || typeof tokenBody.access_token !== "string") {
-          return await reply.code(401).send({ error: "GitHub sign-in failed" });
+          return await reply.code(401).send({ error: "GitHub token exchange failed" });
         }
         const profile = await fetchImpl(`${config.apiUrl}/user`, {
           headers: {
@@ -178,11 +178,11 @@ export function registerPlayground(
         });
         const user = (await profile.json()) as { id?: unknown; login?: unknown };
         if (!profile.ok || typeof user.id !== "number" || typeof user.login !== "string") {
-          return await reply.code(401).send({ error: "GitHub sign-in failed" });
+          return await reply.code(401).send({ error: "GitHub profile fetch failed" });
         }
         await startSession(reply, { id: `github:${String(user.id)}`, name: user.login });
       } catch {
-        return reply.code(502).send({ error: "GitHub sign-in failed" });
+        return reply.code(502).send({ error: "GitHub unreachable" });
       }
       void reply.header("set-cookie", cookie(STATE_COOKIE, "", 0));
       return reply.redirect("/playground");

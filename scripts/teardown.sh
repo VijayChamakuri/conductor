@@ -9,20 +9,21 @@ cd "$(dirname "$0")/.."
 tf() { terraform -chdir=infra/terraform "$@"; }
 ip="$(tf output -raw public_ip)"
 bucket="$(tf output -raw bucket_name)"
+ssh_key="${SSH_KEY:-$HOME/.ssh/conductor_aws}"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 out="results/m8b-${stamp}"
 mkdir -p "$out"
 
-echo "1/4 Export trajectories to s3://${bucket}/trajectories and write the deploy report on the node"
-ssh "ubuntu@${ip}" "sudo docker exec conductor-worker-1 python -m conductor rl export \
+echo "1/5 Export trajectories to s3://${bucket}/trajectories and write the deploy report on the node"
+ssh -i "$ssh_key" "ubuntu@${ip}" "sudo docker exec conductor-worker-1 python -m conductor rl export \
   --output /srv/conductor/workspaces/export/episodes.parquet \
   --dest s3://${bucket}/trajectories \
   && sudo docker exec conductor-worker-1 python -m conductor deploy report \
   --output /srv/conductor/workspaces/export/deploy-report.json"
 
-echo "2/4 Download them to ${out}"
+echo "2/5 Download them to ${out}"
 aws s3 sync "s3://${bucket}/trajectories" "${out}/trajectories"
-scp "ubuntu@${ip}:/srv/conductor/workspaces/export/deploy-report.json" "${out}/deploy-report.json"
+scp -i "$ssh_key" "ubuntu@${ip}:/srv/conductor/workspaces/export/deploy-report.json" "${out}/deploy-report.json"
 ls -l "${out}" "${out}/trajectories"
 
 read -r -p "Downloaded to ${out}. Destroy the node, the bucket, and every snapshot policy? Type destroy: " answer
@@ -31,7 +32,7 @@ if [ "$answer" != "destroy" ]; then
   exit 1
 fi
 
-echo "3/4 Allow the versioned bucket to be deleted"
+echo "3/5 Allow the versioned bucket to be deleted"
 tf apply -input=false -auto-approve -var force_destroy_bucket=true -target=aws_s3_bucket.trajectories
 echo "4/5 terraform destroy"
 tf destroy -input=false -var force_destroy_bucket=true

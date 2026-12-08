@@ -2,7 +2,7 @@
 
 Milestone 8 runs Conductor on one AWS EC2 instance: the API and orchestrator, a worker, Postgres, the viewer's playground, the observability stack, and Caddy in front with automatic HTTPS. A GitHub App triages issues on a few repositories, the playground takes tasks from signed-in users, and `/leaderboard` serves the published results. The design and its trade-offs are in [ADR 0018](adr/0018-single-node-ec2-deploy.md). The GitHub App is in [github-app.md](github-app.md).
 
-Milestone 8a (this runbook, the Terraform, and the code) was built and tested for $0: nothing was applied and no AWS call was made. Milestone 8b is `scripts/deploy.sh`, the installs, a live window, and `scripts/teardown.sh`. Its results are in progress.
+Milestone 8a (this runbook, the Terraform, and the code) was built and tested for $0: nothing was applied and no AWS call was made. Milestone 8b is `scripts/deploy.sh`, the installs, a live window, and `scripts/teardown.sh`. Its results are in [M8b results](#m8b-results).
 
 ## What runs where
 
@@ -150,10 +150,22 @@ It counts issues received, runs started, repros attempted and succeeded, comment
 ## Teardown
 
 ```zsh
-AWS_PROFILE=YOUR_PROFILE scripts/teardown.sh
+AWS_PROFILE=YOUR_PROFILE SSH_KEY=SSH_KEY_PATH scripts/teardown.sh
 ```
 
-It exports every trajectory to `s3://BUCKET/trajectories` (content-hash keys, so a rerun uploads nothing new), writes the deploy report, downloads both to `results/m8b-STAMP/`, and asks you to type `destroy`. Then it lets Terraform delete the versioned bucket, runs `terraform destroy` (which asks again), and offers to delete the snapshots the daily policy took.
+`SSH_KEY` defaults to `~/.ssh/conductor_aws`. It exports every trajectory to `s3://BUCKET/trajectories` (content-hash keys, so a rerun uploads nothing new), writes the deploy report, downloads both to `results/m8b-STAMP/`, and asks you to type `destroy`. Then it lets Terraform delete the versioned bucket, runs `terraform destroy` (which asks again), and offers to delete the snapshots the daily policy took.
+
+## M8b results
+
+The live window ran on Dec 8 2026 on one t3.large in us-east-2, with the GitHub App installed on one test repo, `VijayChamakuri/conductor-sandbox`, which had 3 planted issues: a crash, a silent wrong output, and a mutable default argument. Raw data: [`evals/deploy/m8b-report.json`](../evals/deploy/m8b-report.json) and [`evals/deploy/m8b-load.json`](../evals/deploy/m8b-load.json).
+
+- Live triage runs `7f2b5057-79d9-48a2-ac68-7215ec3f7e4d`, `f7270f66-84e4-41df-a6ee-bf459a390c9a`, and `7a89bcff-032d-4ed8-841f-54d9af300db5` each found the root cause, reproduced it, and posted a comment (`comments_posted`: 3).
+- Playground run `2d3e488f-80dd-4268-87c4-b24dff21c44d`, through GitHub sign-in, completed for 0.00046270 USD.
+- The report counts 8 runs, not 3: 7 GitHub runs (`runs_started`: 7, of which 4 were dry-run retriages, `comments_dry_run`: 4) plus 1 playground run. 7 completed and 1 failed. Across all 7 GitHub runs, `repros_attempted` and `repros_succeeded` are both 4.
+- Run latency over the 8 runs: p50 8.111 s, p95 9.858 s. Total model spend: 0.00551400 USD (mean 0.00068925 USD per run). The AWS bill is not in the report.
+- Load test (fake provider, local sandbox, 2 vCPUs): 100/100 runs completed with 4 workers, 0 failed, 0 lost and 0 duplicated steps, 13.36 runs/s, latency p50 5006.6 ms and p95 6180.9 ms.
+
+Limits: one test repo, where the blueprint asked for 3-5 OSS repositories; the planted bugs were written by us; and the reproduction command for issue #2 did not include the clone. The triage prompt now requires a self-contained command that starts with the clone.
 
 ## Update the running node
 

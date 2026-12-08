@@ -159,6 +159,38 @@ def test_allowlisted_host_is_reachable_and_nothing_else_is(
         executor.close()
 
 
+def test_git_clone_goes_through_the_github_allowlist(runtime: str, tmp_path: Path) -> None:
+    executor = DockerExecutor(
+        SandboxPolicy(runtime=runtime), allow_hosts=("github.com", "codeload.github.com")
+    )
+    ctx = _ctx(tmp_path / "ws")
+    try:
+        cloned = executor.execute(
+            "shell",
+            {
+                "command": "git clone --depth 1 https://github.com/octocat/Hello-World.git repo",
+                "timeout_seconds": 60,
+            },
+            ctx,
+        )
+        assert not cloned.is_error, cloned.output
+        assert (ctx.workspace / "repo" / "README").is_file()
+        blocked = executor.execute(
+            "shell",
+            {
+                "command": "git ls-remote https://gitlab.com/gitlab-org/gitlab-test.git",
+                "timeout_seconds": 30,
+            },
+            ctx,
+        )
+        assert blocked.is_error
+        assert {"host": "gitlab.com", "port": 443, "method": "CONNECT", "allowed": False} in (
+            blocked.egress
+        )
+    finally:
+        executor.close()
+
+
 def test_egress_decisions_are_recorded_on_the_observation(
     runtime: str, store: Store, settings: Settings, target: int
 ) -> None:

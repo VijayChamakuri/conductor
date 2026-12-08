@@ -245,9 +245,7 @@ def load(
                         stderr=subprocess.STDOUT,
                     )
                 )
-        settings = Settings.from_env(
-            {"CONDUCTOR_PROVIDER": "fake", "CONDUCTOR_MODEL": "fake-model"}
-        )
+        settings = Settings.from_env(env)
         run_ids = [
             str(
                 client.create_run(run_spec(settings, f"Create hello.txt (bench {tag} #{i})"))[

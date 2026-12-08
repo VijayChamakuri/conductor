@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A root worker chowns each run workspace to the sandbox uid before mounting it, so tools can write it without running as root.
 - The tool sandbox image installs `git` and `ca-certificates`, so GitHub triage can clone through the egress proxy; a sandbox test clones from GitHub under the triage allowlist and checks another host is refused.
 - `conductor bench load` builds its run settings from the process environment, so `CONDUCTOR_WORKSPACE_ROOT` is honored.
 - `ops/deploy/set-dry-run.sh on|off` changes the GitHub App dry run on the node without replacing the instance.

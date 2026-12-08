@@ -155,6 +155,7 @@ Current capabilities and measured results.
 
 - The tool sandbox image has `git` and `ca-certificates`; `tests/test_sandbox_security.py` clones from GitHub through the triage allowlist and checks another host is refused.
 - `conductor bench load` honors `CONDUCTOR_WORKSPACE_ROOT` and the rest of the environment.
+- A root worker chowns each run workspace to the sandbox uid before mounting it (`sandbox/policy.py` `mount_args`).
 - `ops/deploy/set-dry-run.sh on|off` flips the App's dry run on the node; changing a user-data Terraform variable replaces the instance.
 - Runbook: zsh-safe ssh quoting, `-i SSH_KEY_PATH`, `--profile AWS_PROFILE`, a 5-day cost example, and "Update the running node".
 

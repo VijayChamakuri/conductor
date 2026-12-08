@@ -1,7 +1,5 @@
 # Conductor v0.1.0
 
-Draft. Do not tag and do not publish a GitHub release until Vijay approves. The version is already `0.1.0` in `pyproject.toml` and `src/conductor/__init__.py`. If the tag lands on a day other than 2026-12-05, change that date in `CHANGELOG.md` before you publish.
-
 ## What this is
 
 Conductor is a durable agent runtime. The run is an append-only event log in Postgres. A killed process resumes from the last committed step. Tool calls go through one executor, local by default or in a Docker sandbox. A response cache and four budget caps are on so a small API balance cannot disappear into a loop. Providers are Anthropic, OpenAI-compatible endpoints (OpenAI, Groq, Ollama, Gemini), and a fake scripted provider used by tests and CI.
@@ -19,18 +17,4 @@ Conductor is a durable agent runtime. The run is an append-only event log in Pos
 
 - A TypeScript API. `viewer/` only reads Postgres for its own pages. `conductor show` still prints the timeline.
 - A k=3 measurement.
-- A git tag. That waits for review.
 
-## Tag and publish after approval
-
-Run these from a clean `main` that contains the merged pull request. They create the tag and the GitHub release. They are not part of the pull request.
-
-```zsh
-git checkout main
-git pull origin main
-git tag -a v0.1.0 -m "Conductor v0.1.0"
-git push origin v0.1.0
-gh release create v0.1.0 --title "Conductor v0.1.0" --notes-file docs/release-notes-v0.1.0.md
-```
-
-Confirm `git status` is clean before `git tag`. The release notes file still says "Draft" at the top; delete that line when you publish, or leave it and edit the release text on GitHub.

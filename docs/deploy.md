@@ -165,7 +165,7 @@ The live window ran on Dec 8 2026 on one t3.large in us-east-2, with the GitHub 
 - Run latency over the 8 runs: p50 8.111 s, p95 9.858 s. Total model spend: 0.00551400 USD (mean 0.00068925 USD per run). The AWS bill is not in the report.
 - Load test (fake provider, local sandbox, 2 vCPUs): 100/100 runs completed with 4 workers, 0 failed, 0 lost and 0 duplicated steps, 13.36 runs/s, latency p50 5006.6 ms and p95 6180.9 ms.
 
-Limits: one test repo, where the blueprint asked for 3-5 OSS repositories; the planted bugs were written by us; and the reproduction command for issue #2 did not include the clone. The triage prompt now requires a self-contained command that starts with the clone.
+Limits: one test repo, not the 3 to 5 open-source repositories originally planned; the planted bugs were written by us; and the reproduction command for issue #2 did not include the clone. The triage prompt now requires a self-contained command that starts with the clone.
 
 ## Update the running node
 

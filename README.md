@@ -128,7 +128,7 @@ Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-li
 
 ## Limits
 
-- Live triage ran on one test repo with 3 bugs we planted; the blueprint wanted 3 to 5 open-source repos.
+- Live triage ran on one test repo with 3 planted bugs, not the 3 to 5 open-source repositories originally planned.
 - RL showed no transfer to unseen task families.
 - Agentic tool use with the RL adapter is not verified.
 - SWE-bench is 20 instances, so the CIs are wide, and those runs predate PR #16.

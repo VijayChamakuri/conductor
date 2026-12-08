@@ -6,7 +6,7 @@ Accepted. Milestone 7a built the pipeline and verified it with a tiny model at $
 
 ## Context
 
-The blueprint's last stage is "learn": post-train a small open model on Conductor's own trajectories, measure it on held-out tasks, and serve the checkpoint through the router. Doing that on a rented GPU is only worth paying for once every piece is known to work: tasks, reward, recording, export, training, evaluation, and serving. Each piece must also be testable on a Mac M2 without CUDA, and in CI.
+The last stage of the design is "learn": post-train a small open model on Conductor's own trajectories, measure it on held-out tasks, and serve the checkpoint through the router. Doing that on a rented GPU is only worth paying for once every piece is known to work: tasks, reward, recording, export, training, evaluation, and serving. Each piece must also be testable on a Mac M2 without CUDA, and in CI.
 
 ## Decision
 

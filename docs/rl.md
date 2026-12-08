@@ -178,7 +178,7 @@ A longer pilot:
 RL_PILOT_STEPS=PILOT_STEPS scripts/rl-gpu-run.sh
 ```
 
-Multiply the projected hours by the GPU's hourly price for the cost estimate, and get Vijay's OK before the full run. The full run trains with the config's steps, runs one `rl eval --adapter --split both` (base and base + adapter, each held-out set separately), and exports the episodes:
+Multiply the projected hours by the GPU's hourly price for the cost estimate, and check it before starting the full run. The full run trains with the config's steps, runs one `rl eval --adapter --split both` (base and base + adapter, each held-out set separately), and exports the episodes:
 
 ```zsh
 RL_PILOT_STEPS=0 scripts/rl-gpu-run.sh

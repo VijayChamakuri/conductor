@@ -6,7 +6,7 @@ Accepted. Supersedes [ADR 0002](0002-python-first.md). Extended by [ADR 0018](00
 
 ## Context
 
-ADR 0002 kept the whole runtime in one Python process: `conductor run` created the run, drove the loop, and printed the log. That was right for the milestone that had to make the event log correct. It leaves three gaps the blueprint in `AGENTS.md` needs closed:
+ADR 0002 kept the whole runtime in one Python process: `conductor run` created the run, drove the loop, and printed the log. That was right for the milestone that had to make the event log correct. It leaves three gaps:
 
 - Nothing owns a run between processes. If the process that started a run dies, the run waits until a human types `conductor resume`.
 - Eval batches, a GitHub App, and a playground all need to submit work over HTTP and read it back. A CLI cannot be that interface.
@@ -36,7 +36,7 @@ The event log itself is not in question. It stays the source of truth (ADR 0001)
 
 ## Alternatives considered
 
-**Stay Python-only (an HTTP layer on the current package).** Least new code, and one language. Rejected because the blueprint puts request handling and job state in TypeScript next to the viewer, and because one process that both serves requests and runs agent steps couples API latency to tool and model latency. Keeping the state machine in TypeScript also makes the boundary explicit: the API never imports agent code, and the worker never decides a job's fate except through its guarded updates.
+**Stay Python-only (an HTTP layer on the current package).** Least new code, and one language. Rejected because one process that both serves requests and runs agent steps couples API latency to tool and model latency. Keeping the state machine in TypeScript also makes the boundary explicit: the API never imports agent code, and the worker never decides a job's fate except through its guarded updates.
 
 **Redis with Celery (or RQ).** A mature queue with retries. Rejected because it adds a second stateful service, and its job state would live outside the transaction that writes the run and its first event. A crash between "run created" and "job enqueued" would need a reconciler. Here they commit together. `FOR UPDATE SKIP LOCKED` gives concurrent claims without double delivery at the volumes this project runs.
 

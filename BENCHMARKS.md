@@ -20,7 +20,7 @@ This file records runs that were actually executed. It is not a leaderboard, and
 | Cost per solved task USD | 0.00050794 |
 | Model tokens | 81164 |
 
-`5561a89` is on the Day 2 branch. It was squash-merged to `main` as `06eadfa`. The runtime and the task files at `5561a89` match `main`; the only later commit on `main` adds the Cloud Agent environment file, which this run did not use.
+`5561a89` is on the Day 2 branch. It was squash-merged to `main` as `06eadfa`. The runtime and the task files at `5561a89` match `main`.
 
 ## Per task
 

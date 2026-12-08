@@ -1,3 +1,8 @@
+import os
+from pathlib import Path
+
+import pytest
+
 from conductor.sandbox.policy import SandboxPolicy, docker_run_command, sandbox_env
 
 
@@ -113,3 +118,19 @@ def test_fixture_namespace_is_not_the_bridge() -> None:
     assert argv[argv.index("--network") + 1] == "container:conductor-fix-abc"
     assert "NET_ADMIN" not in argv
     assert "host.docker.internal" not in argv
+
+
+def test_root_worker_gives_the_workspace_to_the_tool_user(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    chowned: list[tuple[str, int, int]] = []
+    monkeypatch.setattr(os, "getuid", lambda: 0)
+    monkeypatch.setattr(os, "chown", lambda path, uid, gid: chowned.append((path, uid, gid)))
+    docker_run_command(
+        name="conductor-test",
+        policy=SandboxPolicy(),
+        workspace=str(tmp_path),
+        guest="/tmp/guest.py",
+        env={},
+    )
+    assert chowned == [(str(tmp_path), 1000, 1000)]

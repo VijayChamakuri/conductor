@@ -136,6 +136,8 @@ def limit_args(policy: SandboxPolicy) -> list[str]:
 def mount_args(workspace: str, mounts: Mapping[str, str]) -> list[str]:
     """The workspace (writable) and read-only files mounted at `mounts` targets."""
 
+    if os.getuid() == 0:
+        os.chown(workspace, *container_identity())
     args = [
         "--workdir",
         "/workspace",

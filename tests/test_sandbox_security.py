@@ -159,7 +159,34 @@ def test_allowlisted_host_is_reachable_and_nothing_else_is(
         executor.close()
 
 
-def test_git_clone_goes_through_the_github_allowlist(runtime: str, tmp_path: Path) -> None:
+def _docker_chown(path: str, uid: int, gid: int) -> None:
+    subprocess.run(
+        [
+            "docker",
+            "run",
+            "--rm",
+            "--user",
+            "0",
+            "--entrypoint",
+            "chown",
+            "--mount",
+            f"type=bind,src={path},dst=/w",
+            SandboxPolicy().image,
+            "-R",
+            f"{uid}:{gid}",
+            "/w",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
+def test_git_clone_goes_through_the_github_allowlist(
+    runtime: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host_uid, host_gid = os.getuid(), os.getgid()
+    monkeypatch.setattr(os, "getuid", lambda: 0)
+    monkeypatch.setattr(os, "chown", _docker_chown)
     executor = DockerExecutor(
         SandboxPolicy(runtime=runtime), allow_hosts=("github.com", "codeload.github.com")
     )
@@ -189,6 +216,7 @@ def test_git_clone_goes_through_the_github_allowlist(runtime: str, tmp_path: Pat
         )
     finally:
         executor.close()
+        _docker_chown(str(ctx.workspace), host_uid, host_gid)
 
 
 def test_egress_decisions_are_recorded_on_the_observation(

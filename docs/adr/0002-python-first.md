@@ -2,7 +2,7 @@
 
 ## Status
 
-Superseded by 0011
+Superseded by [ADR 0011](0011-typescript-api-python-workers.md).
 
 ## Context
 

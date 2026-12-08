@@ -21,7 +21,7 @@ ADR 0006 gave tools a one-shot Docker container: no network by default, a read-o
 - `--ulimit fsize` (64 MiB), so no single file can fill the disk;
 - a per-call wall-time limit (`CONDUCTOR_SANDBOX_TIMEOUT`, 60s), after which the container is killed.
 
-The Linux loop-mount disk-fill test from ADR 0006 stays. On a Mac it is the known failure, and the file-size limit test covers disk fill there.
+The Linux loop-mount disk-fill test from ADR 0006 stays. On a Mac it skips, and the file-size limit test covers disk fill there.
 
 **Egress: denied by default, allowlist through a proxy.** With no allowlist a tool container gets `--network none`. `--allow-host HOST` (repeatable; `CONDUCTOR_ALLOW_HOSTS`; stored on the run config) changes that for the run:
 

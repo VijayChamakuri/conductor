@@ -151,7 +151,7 @@ Current capabilities and measured results.
 - Playground (`api/src/playground.ts`, `viewer/app/playground/`, migration 010): GitHub OAuth or invite codes, fixed model, 0.05 USD per run, 5 runs per user per day, no sandbox egress, trace view.
 - `conductor rl export --dest s3://BUCKET/PREFIX` (content-hash keys, existing objects skipped; `deploy` extra). `scripts/leaderboard.py` builds `site/leaderboard/index.html` from committed eval JSON. `conductor deploy report` (tested on fake data only). `scripts/deploy.sh` and `scripts/teardown.sh` (never run in CI).
 
-**Milestone 8b, live window: in progress.** Fixes from the deployed node:
+**Milestone 8b, live window.** Ran on Dec 8 2026 and torn down; results in [docs/deploy.md](docs/deploy.md#m8b-results) (`evals/deploy/`). Fixes from the deployed node:
 
 - The tool sandbox image has `git` and `ca-certificates`; `tests/test_sandbox_security.py` clones from GitHub through the triage allowlist and checks another host is refused.
 - `conductor bench load` honors `CONDUCTOR_WORKSPACE_ROOT` and the rest of the environment.
@@ -167,7 +167,7 @@ Current capabilities and measured results.
 - The API has token auth only when `CONDUCTOR_API_TOKEN` is set (production sets it); locally it binds to localhost without auth. There are no per-user API accounts.
 - No Firecracker (gVisor is the stronger runtime). gVisor is verified only in CI; it does not run on the Mac.
 - Egress is HTTP(S) through a proxy only; raw TCP to an allowlisted host is not possible.
-- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing are verified on a GPU; agentic tool use with this adapter is not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). M8b: the live window, the registered GitHub App, and the M8b report (`conductor deploy report`) are in progress. No docs site.
+- The SWE-bench results predate PR #16 (quota waits no longer count toward the time budget); `docs/benchmarks.md` states the effect. M7b improved pass@1 on new tasks from training families. The unseen-family evaluation showed no measurable transfer ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing are verified on a GPU; agentic tool use with this adapter is not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). M8b ran on one test repo with 3 planted bugs, not 3-5 open-source repositories. The docs site (`mkdocs.yml`) builds in CI; it deploys only once GitHub Pages uses GitHub Actions as its source.
 - `results/` is gitignored. Raw JSON behind a published number has to be added on purpose; ADR 0010 copies it under `evals/`.
 
 ### Verified numbers
@@ -297,8 +297,8 @@ In order. One PR each. Each needs Vijay's merge.
 5. **Observability**: done. OpenTelemetry through the Collector to Tempo and Prometheus, a Grafana dashboard and demo screenshots, and viewer and CLI run diffs.
 6. **SWE-bench Lite**: done (PRs #13 to #17). Harness, Gemini wiring smoke, and both full campaigns graded; results in `docs/benchmarks.md`.
 7. **RL gym** done. M7a (PR #19) built the reward, trainer, separate held-out sets, and local Parquet export. M7b ran on one GPU and published the two results ([ADR 0016](docs/adr/0016-m7b-results.md)). vLLM serving and routing verified on GPU; agentic tool use with this adapter not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). Parquet on S3 is built in M8a (`rl export --dest s3://`).
-8. **Deploy**: in progress. 8a ($0): Terraform for one EC2 node, cloud-init with gVisor, the Caddy compose overlay, API token auth, the global daily spend guard, the GitHub App in dry run, the playground, the leaderboard, S3 trajectory export, and `conductor deploy report`, built and tested without any AWS call ([ADR 0018](docs/adr/0018-single-node-ec2-deploy.md)). 8b (**COSTS MONEY**, needs Vijay's OK and the estimate in `docs/deploy.md`): `scripts/deploy.sh`, register the App on 3-5 OSS repositories, the live window, the report and its numbers, `scripts/teardown.sh`, and the write-up. 8b is in progress (fixes in section 4).
-9. **Docs site, ADR cleanup, semver release, final resume numbers.**
+8. **Deploy**: done. 8a ($0): Terraform for one EC2 node, cloud-init with gVisor, the Caddy compose overlay, API token auth, the global daily spend guard, the GitHub App in dry run, the playground, the leaderboard, S3 trajectory export, and `conductor deploy report`, built and tested without any AWS call ([ADR 0018](docs/adr/0018-single-node-ec2-deploy.md)). 8b (**COSTS MONEY**, needs Vijay's OK and the estimate in `docs/deploy.md`): `scripts/deploy.sh`, register the App on 3-5 OSS repositories, the live window, the report and its numbers, `scripts/teardown.sh`, and the write-up. 8b done: the live window, its results, and teardown (fixes in section 4).
+9. **Docs site, ADR cleanup, semver release**: done in `v0.3.0` (prepared, not tagged).
 
 ## 6. Targets
 

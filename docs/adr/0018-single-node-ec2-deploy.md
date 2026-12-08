@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Milestone 8a builds and tests everything for $0; milestone 8b applies it.
+Accepted. Milestone 8a built and tested everything for $0. Milestone 8b ran it on Dec 8 2026 on one test repo, then tore it down: [results](../deploy.md#m8b-results).
 
 ## Context
 

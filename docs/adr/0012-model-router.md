@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0005](0005-pluggable-providers.md); amends the fallback described there.
+Accepted. Extends [ADR 0005](0005-pluggable-providers.md) (amends its fallback) and [ADR 0004](0004-response-cache-and-budgets.md) (pre-call budget check, no invented prices).
 
 ## Context
 

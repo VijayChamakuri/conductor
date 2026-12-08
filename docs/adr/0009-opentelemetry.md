@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0014](0014-observability.md), which replaces the Jaeger profile.
 
 ## Context
 
@@ -10,7 +10,7 @@ The event log is the record of a run. A trace is a view of the same work for a c
 
 ## Decision
 
-Spans are emitted only when `OTEL_TRACES_EXPORTER` is set to a value other than `none`. Unset means off. `OTEL_SDK_DISABLED=true` also means off. The exporter itself is configured by the standard `OTEL_*` variables, including `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME`.
+Spans are emitted when `OTEL_TRACES_EXPORTER` is set to a value other than `none`, or when it is unset and `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Neither set means off. `OTEL_SDK_DISABLED=true` also means off. The exporter itself is configured by the standard `OTEL_*` variables, including `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_SERVICE_NAME`.
 
 Three spans:
 
@@ -20,7 +20,7 @@ Three spans:
 
 A crash can drop the span that was open. The log does not. Resume does not depend on a trace.
 
-`docker compose --profile otel up -d` starts Jaeger all-in-one. It is not part of the default Compose file's startup. The UI is port 16686 and OTLP HTTP is port 4318. Grafana is not in this change.
+This change shipped a Jaeger Compose profile. ADR 0014 replaced it with the `observe` profile (Collector, Tempo, Prometheus, Grafana).
 
 ## Consequences
 

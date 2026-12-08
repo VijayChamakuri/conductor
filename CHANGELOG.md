@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+Milestones 7 (RL gym), 8 (deploy and live window), and 9 (final write-up). The version in `pyproject.toml`, `src/conductor/__init__.py`, `api/package.json`, and `viewer/package.json` is `0.3.0`. Release notes: [docs/release-notes-v0.3.0.md](docs/release-notes-v0.3.0.md).
+
 ### Added
 
+- M9: a docs site (`mkdocs.yml`, mkdocs-material, the `docs` dependency group) built with `mkdocs build --strict` on every pull request and deployed to GitHub Pages from `main` (`.github/workflows/docs.yml`); `docs/adr/README.md` indexes every ADR with its status.
+- M8b live window results on one test repo: `evals/deploy/m8b-report.json`, `evals/deploy/m8b-load.json`, and the "M8b results" section of [docs/deploy.md](docs/deploy.md#m8b-results).
 - Milestone 8a deploy pipeline, built and tested at $0 with no AWS call ([ADR 0018](docs/adr/0018-single-node-ec2-deploy.md), [docs/deploy.md](docs/deploy.md)):
   - `infra/terraform/`: one EC2 node (t3.large, standard credits, IMDSv2, encrypted gp3), an Elastic IP, SSH only from `ssh_cidr`, a private versioned S3 bucket, a least-privilege instance role, daily snapshots keeping 7, and budget alerts at 20, 50, and 80 USD. Local state.
   - cloud-init bootstrap with Docker and gVisor; secrets from SSM Parameter Store at start; `docker-compose.prod.yml` with Caddy as the only published service.
@@ -23,10 +29,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- M9: README rewritten around a Results table for every milestone, a full architecture diagram, Status, and Limits. Every ADR has the same Status section with links between ADRs that extend or replace each other, and statements the code contradicted are corrected.
+- The triage prompt requires a self-contained reproduction command that starts with the clone; each playground OAuth failure returns its own error.
 - Every third-party GitHub Action in every workflow is pinned to a full commit SHA, with its version in a trailing comment.
+
+### Removed
+
+- `docs/demo.md`, `docs/demo.tape`, and the demo video link in the README. `scripts/demo.sh` stays.
 
 ### Fixed
 
+- `scripts/teardown.sh` passes the operator key (`SSH_KEY`, default `~/.ssh/conductor_aws`) to ssh and scp, and its step labels all count to 5.
 - A root worker chowns each run workspace to the sandbox uid before mounting it, so tools can write it without running as root.
 - The tool sandbox image installs `git` and `ca-certificates`, so GitHub triage can clone through the egress proxy; a sandbox test clones from GitHub under the triage allowlist and checks another host is refused.
 - `conductor bench load` builds its run settings from the process environment, so `CONDUCTOR_WORKSPACE_ROOT` is honored.
@@ -137,3 +150,8 @@ First release candidate. The version in `pyproject.toml` and `src/conductor/__in
 
 - The fake-provider gate replays each task's `gold.json`. That is a checker and sandbox regression test, not a model score.
 - No git tag and no GitHub release are part of this change.
+
+[Unreleased]: https://github.com/VijayChamakuri/conductor/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/VijayChamakuri/conductor/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/VijayChamakuri/conductor/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/VijayChamakuri/conductor/releases/tag/v0.1.0

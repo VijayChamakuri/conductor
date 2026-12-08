@@ -122,7 +122,7 @@ Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-li
 | M6 | SWE-bench Lite harness and two graded campaigns (`v0.2.0`) |
 | M7 | RL gym, GRPO + LoRA run on one GPU, vLLM serving check |
 | M8 | Terraform deploy to one EC2 node, GitHub App, playground, live window, teardown |
-| M9 | This README, the [docs site](mkdocs.yml), ADR cleanup, `v0.3.0` |
+| M9 | This README, the [docs site](https://vijaychamakuri.github.io/conductor/), ADR cleanup, `v0.3.0` |
 
 [CHANGELOG.md](CHANGELOG.md) lists changes by release, and [docs/adr](docs/adr/README.md) records the design decisions.
 

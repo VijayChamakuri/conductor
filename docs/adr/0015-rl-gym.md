@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Milestone 7a built the pipeline and verified it with a tiny model at $0. [ADR 0016](0016-m7b-results.md) records the Milestone 7b GPU results.
+Accepted. Milestone 7a built the pipeline and verified it with a tiny model at $0. [ADR 0016](0016-m7b-results.md) records the Milestone 7b GPU results and [ADR 0017](0017-vllm-serving-check.md) the vLLM serving check.
 
 ## Context
 
@@ -74,4 +74,4 @@ The random model's answers never parse, so no answer reached the sandbox. That n
 - RL dependencies (torch, transformers, trl, peft, datasets) live in the optional `rl` extra. The core install is unchanged, and mypy treats them as untyped so it gives the same answer with or without the extra.
 - CI's `rl-smoke` job installs the extra with CPU-only torch and runs the tiny-model smoke and the RL tests.
 - Sandboxed rewards cost a container start per parseable completion, run one after another. The committed `evals/warm-start.json` puts a cold no-op container at 301.4 ms p50 on the Mac. At 32 completions per step (`configs/rl/m7b.toml`) that could add on the order of 10 s per step once answers parse. Running rewards in parallel is the first optimization to try if M7b shows it dominates.
-- Multi-turn episodes, trajectories on S3, and the vLLM-served checkpoint behind the router are the next steps. The serving path is documented in `docs/rl.md` and tested only against a stub server.
+- Multi-turn episodes are the next step. Trajectories on S3 were built in Milestone 8a (ADR 0018), and vLLM serving through the router was verified on a GPU (ADR 0017).

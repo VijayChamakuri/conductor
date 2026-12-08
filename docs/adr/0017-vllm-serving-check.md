@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. Follows [ADR 0016](0016-m7b-results.md).
 
 ## Context
 

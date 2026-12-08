@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted.
 
 ## Context
 
@@ -35,9 +35,8 @@ A run is an append-only `events` table in Postgres.
   If the header and the log ever disagree, the log wins.
 
 Model responses are stored whole, including provider-specific blocks such as
-Anthropic thinking signatures. Replay mode is not built yet. The log is
-already shaped so a later mode can answer "what did the model say?" from the
-table instead of calling the model again. `conductor/replay.py` reads those
+Anthropic thinking signatures. `conductor replay` answers "what did the model say?" from the table
+instead of calling the model again (ADR 0003). `conductor/replay.py` reads those
 payloads back into the same `ModelResponse` the loop uses.
 
 ## Consequences

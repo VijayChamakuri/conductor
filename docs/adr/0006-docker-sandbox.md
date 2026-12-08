@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0013](0013-sandbox.md).
 
 ## Context
 

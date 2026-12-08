@@ -56,10 +56,10 @@ def test_version_matches_pyproject() -> None:
 
     root = Path(__file__).resolve().parents[1]
     pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    assert pyproject["project"]["version"] == __version__ == "0.2.0"
+    assert pyproject["project"]["version"] == __version__ == "0.3.0"
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
-    assert result.stdout.strip() == "0.2.0"
+    assert result.stdout.strip() == "0.3.0"
 
 
 def test_crash_after_observation_resumes_without_a_second_write(store: Store, settings) -> None:  # type: ignore[no-untyped-def]

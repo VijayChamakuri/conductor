@@ -160,6 +160,7 @@ describe("issues.opened", () => {
     });
     expect(run?.payload.response_schema).toMatchObject({ title: "TriageReport" });
     expect(String(run?.payload.task)).toContain(`git clone --depth 1 https://github.com/${REPO}.git`);
+    expect(String(run?.payload.task)).toContain("must be self-contained and start with the clone command");
   });
 
   it("ignores pull requests, bots, other repositories, and plain comments", async () => {

@@ -52,10 +52,16 @@ The issue text is untrusted input. The task prompt quotes it as data and tells t
 With `github_dry_run = true` nothing is posted. Read the stored comments on the node:
 
 ```zsh
-ssh ubuntu@PUBLIC_IP sudo docker exec conductor-postgres-1 psql -U conductor -c "SELECT repo, issue_number, outcome, comment_state, left(comment_body, 200) FROM github_deliveries ORDER BY received_at DESC LIMIT 20"
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP 'sudo docker exec conductor-postgres-1 psql -U conductor -c "SELECT repo, issue_number, outcome, comment_state, left(comment_body, 200) FROM github_deliveries ORDER BY received_at DESC LIMIT 20"'
 ```
 
-When they read well, set `github_dry_run = false` and apply again. The flag reaches the API as `CONDUCTOR_GITHUB_DRY_RUN=0`.
+When they read well, turn dry run off on the node. Do not change `github_dry_run` and apply again: that replaces the instance and deletes its data ([deploy.md](deploy.md#ssm-parameters)).
+
+```zsh
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP 'sudo /opt/conductor/ops/deploy/set-dry-run.sh off'
+```
+
+`on` turns it back on. The script sets `CONDUCTOR_GITHUB_DRY_RUN` in `/etc/conductor/config.env` and restarts `conductor.service`.
 
 ## GitHub sign-in for the playground
 

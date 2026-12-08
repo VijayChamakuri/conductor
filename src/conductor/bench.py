@@ -3,7 +3,7 @@
 Every file records the exact command, the git sha, and the machine: OS, CPU
 model, core count, RAM, the Docker server version, and what Docker itself
 was given (on a Mac that is the Docker Desktop VM, not the whole machine).
-Numbers quoted in README or AGENTS.md come only from these files.
+Numbers quoted in the README come only from these files.
 
 warm-start: the time `DockerExecutor.execute` takes for a no-op shell
 command, cold (`docker run --rm`) and warm (a pooled container, one `docker

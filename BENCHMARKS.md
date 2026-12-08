@@ -7,7 +7,7 @@ This file records runs that were actually executed. It is not a leaderboard, and
 | | |
 | --- | --- |
 | When | 2026-12-04, results file `results/eval-20261204T082748Z.json` (gitignored; this page is the record) |
-| Where | Vijay Chamakuri's Mac |
+| Where | an Apple M2 Mac |
 | Commit | `5561a89` (`State exact file bytes, including trailing newlines, in task prompts.`) |
 | Provider | `anthropic` |
 | Model | `claude-haiku-5-5` |
@@ -20,7 +20,7 @@ This file records runs that were actually executed. It is not a leaderboard, and
 | Cost per solved task USD | 0.00050794 |
 | Model tokens | 81164 |
 
-`5561a89` is on the Day 2 branch. It was squash-merged to `main` as `06eadfa`. The runtime and the task files at `5561a89` match `main`; the only later commit on `main` adds the Cloud Agent environment file, which this run did not use.
+`5561a89` is on the Day 2 branch. It was squash-merged to `main` as `06eadfa`. The runtime and the task files at `5561a89` match `main`.
 
 ## Per task
 
@@ -77,7 +77,7 @@ The same run also writes one file per attempt, `results/<stamp>/<run_id>.json`, 
 
 Not a measured score. No model was called.
 
-Pinned: dataset `princeton-nlp/SWE-bench_Lite`, revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`, 10 instance ids in `src/conductor/swebench/pinned.json`, seed 1. The full Lite test split is 300. Ten keeps the bootstrap defined and the ceiling small enough to approve.
+Pinned: dataset `princeton-nlp/SWE-bench_Lite`, revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`, 10 instance ids in `src/conductor/swebench/pinned.json`, seed 1. The full Lite test split is 300. Ten keeps the bootstrap defined and the ceiling small.
 
 `conductor swebench estimate` on this tree, model `claude-haiku-5-5`, 8 steps, output cap 1024:
 
@@ -89,7 +89,7 @@ Pinned: dataset `princeton-nlp/SWE-bench_Lite`, revision `6ec7bb89b9342f664a54a6
 
 That is an upper bound. Each of the 8 steps is assumed to resend the problem (characters divided by 4) and to emit the full output cap. It is not a bill.
 
-Pass rate: not measured. Fill it in only after a run you approved.
+Pass rate: not measured.
 
 Upstream SWE-bench images are linux/amd64. This machine's fixture path does not use them. On an arm64 Mac, `conductor swebench run` without `--fixture` refuses to pull an image unless `--allow-emulation` is set. CI grades the fixture only.
 

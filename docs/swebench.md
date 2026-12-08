@@ -29,11 +29,11 @@ The local buckets are keyed by provider and model. The defaults are 15 RPM,
 The Haiku ceiling is the per-attempt cap times the number of attempts.
 Conductor reserves the maximum possible cost before each dispatch and retains
 that reservation for requests whose usage is unknown. The full Haiku run
-requires approval for the **$3.00** ceiling. The global eval default is unchanged.
+has a **$3.00** ceiling; check the estimate before starting. The global eval default is unchanged.
 
 ## Generate on the Mac
 
-Run these after review and the required spend approval. Use the same Postgres
+Use the same Postgres
 database, workspace root, and generation options to resume a campaign.
 Use a new output directory when switching the model or campaign limits.
 

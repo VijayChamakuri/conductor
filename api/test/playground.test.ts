@@ -244,4 +244,24 @@ describe("GitHub OAuth", () => {
     const me = await target.inject({ method: "GET", url: "/playground/api/me", headers: { cookie } });
     expect(me.json()).toMatchObject({ user: "octo-user" });
   });
+
+  it.each([
+    ["/login/oauth/access_token", "GitHub token exchange failed"],
+    ["/user", "GitHub profile fetch failed"],
+  ])("returns 401 when %s fails", async (failing, error) => {
+    const broken = ((input: string, init?: RequestInit) =>
+      input.endsWith(failing)
+        ? Promise.resolve(Response.json({ message: "Bad credentials" }, { status: 401 }))
+        : github(input, init)) as Fetch;
+    const target = app({ PLAYGROUND_AUTH: "github" }, broken);
+    const start = await target.inject({ method: "GET", url: "/playground/api/login/github" });
+    const state = new URL(String(start.headers.location)).searchParams.get("state") ?? "";
+    const callback = await target.inject({
+      method: "GET",
+      url: `/playground/api/login/github/callback?code=c&state=${state}`,
+      headers: { cookie: String(start.headers["set-cookie"]).split(";", 1)[0] ?? "" },
+    });
+    expect(callback.statusCode).toBe(401);
+    expect(callback.json()).toEqual({ error });
+  });
 });

@@ -1,7 +1,5 @@
 # Conductor v0.3.0
 
-Draft. Do not tag and do not publish a GitHub release until Vijay approves. The version is `0.3.0` in `pyproject.toml`, `src/conductor/__init__.py`, `api/package.json`, and `viewer/package.json`.
-
 ## What is in 0.3.0
 
 - RL gym (M7): GRPO + LoRA on `Qwen/Qwen2.5-Coder-1.5B-Instruct`. Seen families 67.5% → 93.0% (+25.5 points, 95% CI 15.5 to 36.5); unseen families 70.8% → 68.3% (-2.5 points, 95% CI -12.5 to 6.7) (`evals/rl/m7b/summary.json`). The adapter serves through vLLM and the router (`evals/rl/m7b/vllm-eval.json`).
@@ -12,14 +10,3 @@ Draft. Do not tag and do not publish a GitHub release until Vijay approves. The 
 
 - Transfer to unseen RL task families, and agentic tool use with the RL adapter.
 - Triage on 3 to 5 open-source repositories. The live window used one test repo with bugs we planted.
-- A git tag. That waits for review.
-
-## Tag and publish after approval
-
-```zsh
-git checkout main
-git pull origin main
-git tag -a v0.3.0 -m "Conductor v0.3.0"
-git push origin v0.3.0
-gh release create v0.3.0 --title "Conductor v0.3.0" --notes-file docs/release-notes-v0.3.0.md
-```

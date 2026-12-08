@@ -1224,7 +1224,7 @@ def swebench_run(
         raise _fail(
             "A full upstream checkout is not run from this command in CI. "
             "Use --fixture for the local grader, or --allow-emulation on x86 when you "
-            "have approved a paid run."
+            "intend a paid run."
         )
     workspace = Path("workspaces") / "swebench-fixture"
     if workspace.exists():

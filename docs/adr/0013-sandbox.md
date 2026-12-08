@@ -6,11 +6,11 @@ Accepted. Extends [ADR 0006](0006-docker-sandbox.md).
 
 ## Context
 
-ADR 0006 gave tools a one-shot Docker container: no network by default, a read-only root, a pid and memory limit, and an environment built from an allowlist. Milestone 4 needs a stronger isolation option, an egress allowlist that cannot be bypassed from inside the sandbox, lower per-call latency, a browser tool, and tests that prove each property on every runtime we support. The owner's machine is an Apple Silicon Mac with Docker Desktop. CI is Ubuntu.
+ADR 0006 gave tools a one-shot Docker container: no network by default, a read-only root, a pid and memory limit, and an environment built from an allowlist. Milestone 4 needs a stronger isolation option, an egress allowlist that cannot be bypassed from inside the sandbox, lower per-call latency, a browser tool, and tests that prove each property on every runtime we support. Development runs on an Apple M2 Mac with Docker Desktop. CI is Ubuntu.
 
 ## Decision
 
-**Runtime: `docker` (runc) by default, `gvisor` optional.** `--sandbox-runtime gvisor` (`CONDUCTOR_SANDBOX_RUNTIME`) adds `--runtime runsc` to every tool container. If runsc is not registered with Docker, the run fails at once with a message that says so and how to fix it; it never quietly falls back to runc. The blueprint allows gVisor or Firecracker; we chose gVisor. Firecracker needs KVM, a kernel and rootfs pipeline, and its own networking, and it does not run under Docker Desktop on Apple Silicon (no nested virtualization for it there). gVisor is a drop-in OCI runtime: the same images, flags, networks, and tests work under it, and it installs from an apt repository on Linux. It does not run on macOS either, so it is verified by the `sandbox-gvisor` CI job, not on the Mac.
+**Runtime: `docker` (runc) by default, `gvisor` optional.** `--sandbox-runtime gvisor` (`CONDUCTOR_SANDBOX_RUNTIME`) adds `--runtime runsc` to every tool container. If runsc is not registered with Docker, the run fails at once with a message that says so and how to fix it; it never quietly falls back to runc. The options were gVisor or Firecracker; we chose gVisor. Firecracker needs KVM, a kernel and rootfs pipeline, and its own networking, and it does not run under Docker Desktop on Apple Silicon (no nested virtualization for it there). gVisor is a drop-in OCI runtime: the same images, flags, networks, and tests work under it, and it installs from an apt repository on Linux. It does not run on macOS either, so it is verified by the `sandbox-gvisor` CI job, not on the Mac.
 
 **Limits, from run config, with safe defaults.** Every tool container gets:
 
@@ -37,7 +37,7 @@ We considered a new `EgressAttempt` event type. It would need a migration of the
 **Warm pool: fresh container per call, startup off the call path.** `CONDUCTOR_SANDBOX_POOL` (default 2) containers per image are started ahead of time with the call's limits, mounts, network, and environment, running `sleep infinity` as the host uid:
 
 - A call takes one, runs the tool with a single `docker exec` as the host uid, and the container is then destroyed in the background.
-- No container serves two calls, so the blueprint's fresh-sandbox-per-call rule holds (a test checks that `/tmp` from one call is not visible to the next).
+- No container serves two calls, so the fresh-sandbox-per-call rule holds (a test checks that `/tmp` from one call is not visible to the next).
 - A background thread refills the pool. The loop starts it when a run begins, so it fills while the first model call is in flight.
 - When the pool is empty, a call runs cold with `docker run --rm`.
 

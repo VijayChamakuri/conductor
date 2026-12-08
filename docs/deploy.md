@@ -25,13 +25,15 @@ compose network only:  postgres, api, worker (+ gVisor sandboxes), viewer, otel-
 
 This is an **estimate** from us-east-2 on-demand list prices, not a measurement or a bill. Check the AWS pricing pages before you apply. A month is 730 hours. Snapshots are incremental, so one full copy of the 40 GB volume is an upper bound. `scripts/deploy.sh` prints the same table for your `terraform.tfvars` (`scripts/deploy_cost.py`).
 
-| Item | Price used | Arithmetic for 14 days (336 h) | USD |
+| Item | Price used | Arithmetic for a 5-day window (120 h) | USD |
 | --- | --- | --- | --- |
-| EC2 t3.large | 0.0832 USD per hour | 0.0832 × 336 | 27.96 |
-| EBS gp3 40 GB | 0.08 USD per GB-month | 0.08 × 40 × 336 / 730 | 1.47 |
-| Public IPv4 | 0.005 USD per hour | 0.005 × 336 | 1.68 |
-| Snapshots, at most 40 GB | 0.05 USD per GB-month | 0.05 × 40 × 336 / 730 | 0.92 |
-| **Total (estimate)** | | | **32.03** |
+| EC2 t3.large | 0.0832 USD per hour | 0.0832 × 120 | 9.98 |
+| EBS gp3 40 GB | 0.08 USD per GB-month | 0.08 × 40 × 120 / 730 | 0.53 |
+| Public IPv4 | 0.005 USD per hour | 0.005 × 120 | 0.60 |
+| Snapshots, at most 40 GB | 0.05 USD per GB-month | 0.05 × 40 × 120 / 730 | 0.33 |
+| **Total (estimate)** | | | **11.44** |
+
+The `live_window_days` default is 14 (336 h): the same prices give 27.96 + 1.47 + 1.68 + 0.92 = 32.03 USD. Set `live_window_days` in `terraform.tfvars` to match your window.
 
 Not included: S3 storage and requests, data transfer, SSM, and model API spend. Model spend is capped separately: `CONDUCTOR_DAILY_SPEND_CAP_USD` (default 1.00 USD per UTC day across every run on the node), 0.05 USD per triage or playground run, 10 triage runs per repository per day, and 5 playground runs per user per day.
 
@@ -59,12 +61,12 @@ Every secret is a SecureString parameter under `/conductor/`, read by `ops/deplo
 Create them once, before the first deploy. The values are read from your shell, so they do not land in the command history file. Replace the ALL_CAPS names.
 
 ```zsh
-aws ssm put-parameter --region us-east-2 --name /conductor/api-token --type SecureString --value "$(openssl rand -hex 32)"
-aws ssm put-parameter --region us-east-2 --name /conductor/postgres-password --type SecureString --value "$(openssl rand -hex 24)"
-aws ssm put-parameter --region us-east-2 --name /conductor/anthropic-api-key --type SecureString --value "$ANTHROPIC_API_KEY"
-aws ssm put-parameter --region us-east-2 --name /conductor/github-app-private-key --type SecureString --value "file://PATH_TO_APP_PRIVATE_KEY.pem"
-aws ssm put-parameter --region us-east-2 --name /conductor/github-webhook-secret --type SecureString --value "$(openssl rand -hex 32)"
-aws ssm put-parameter --region us-east-2 --name /conductor/playground-invite-codes --type SecureString --value "INVITE_CODE_1,INVITE_CODE_2"
+aws ssm put-parameter --profile AWS_PROFILE --region us-east-2 --name /conductor/api-token --type SecureString --value "$(openssl rand -hex 32)"
+aws ssm put-parameter --profile AWS_PROFILE --region us-east-2 --name /conductor/postgres-password --type SecureString --value "$(openssl rand -hex 24)"
+aws ssm put-parameter --profile AWS_PROFILE --region us-east-2 --name /conductor/anthropic-api-key --type SecureString --value "$ANTHROPIC_API_KEY"
+aws ssm put-parameter --profile AWS_PROFILE --region us-east-2 --name /conductor/github-app-private-key --type SecureString --value "file://PATH_TO_APP_PRIVATE_KEY.pem"
+aws ssm put-parameter --profile AWS_PROFILE --region us-east-2 --name /conductor/github-webhook-secret --type SecureString --value "$(openssl rand -hex 32)"
+aws ssm put-parameter --profile AWS_PROFILE --region us-east-2 --name /conductor/playground-invite-codes --type SecureString --value "INVITE_CODE_1,INVITE_CODE_2"
 ```
 
 Each invite code must be at least 24 characters; the API refuses to start in invite mode with an empty list or a shorter code. Generate one code per invited person with:
@@ -74,6 +76,8 @@ openssl rand -hex 16
 ```
 
 Non-secret settings (repositories, App id, dry run, playground mode, daily cap) are Terraform variables and land in `/etc/conductor/config.env` on the node.
+
+**Warning:** these are rendered into the instance user data, and `user_data_replace_on_change = true`. Changing `repo_url`, `git_ref`, `region`, `site_address`, `github_app_id`, `github_repos`, `github_dry_run`, `playground_auth`, `github_oauth_client_id`, or `daily_spend_cap_usd` and applying again replaces the instance and deletes the node's data, Postgres included. During a live window, change them on the node in `/etc/conductor/config.env` and restart the service instead (for dry run, use `ops/deploy/set-dry-run.sh`).
 
 ## Deploy (M8b, costs money)
 
@@ -90,7 +94,7 @@ AWS_PROFILE=YOUR_PROFILE scripts/deploy.sh
 It checks the tools and the required SSM parameters, prints the cost estimate, runs `terraform init` and `terraform plan`, and applies only after you type `yes`. cloud-init then installs Docker and gVisor's `runsc`, registers runsc as a Docker runtime, installs the AWS CLI, builds the sandbox image, and starts `conductor.service`. Follow it:
 
 ```zsh
-ssh ubuntu@PUBLIC_IP sudo tail -f /var/log/conductor-bootstrap.log
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP sudo tail -f /var/log/conductor-bootstrap.log
 ```
 
 Every sandbox on the node runs under gVisor (`CONDUCTOR_SANDBOX_RUNTIME=gvisor`).
@@ -116,7 +120,7 @@ CONDUCTOR_API_URL=https://SITE_ADDRESS/api CONDUCTOR_API_TOKEN=API_TOKEN uv run 
 Grafana and the full viewer are not public. Reach them over SSH:
 
 ```zsh
-ssh -N -L 3001:172.30.0.30:3000 ubuntu@PUBLIC_IP
+ssh -i SSH_KEY_PATH -N -L 3001:172.30.0.30:3000 ubuntu@PUBLIC_IP
 ```
 
 Then open http://127.0.0.1:3001. For the full viewer use `-L 3000:172.30.0.20:3000` and http://127.0.0.1:3000.
@@ -124,21 +128,21 @@ Then open http://127.0.0.1:3001. For the full viewer use `-L 3000:172.30.0.20:30
 The cloud load test (fake provider, $0). Run it before opening the App and the playground: it needs an empty queue, so stop the node's own worker first and start it again after.
 
 ```zsh
-ssh ubuntu@PUBLIC_IP sudo /opt/conductor/ops/deploy/compose.sh stop worker
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP sudo /opt/conductor/ops/deploy/compose.sh stop worker
 ```
 
 ```zsh
-ssh ubuntu@PUBLIC_IP sudo /opt/conductor/ops/deploy/compose.sh run --rm --no-deps worker python -m conductor bench load --runs 100 --workers 4 --output /srv/conductor/workspaces/export/load.json
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP sudo /opt/conductor/ops/deploy/compose.sh run --rm --no-deps worker python -m conductor bench load --runs 100 --workers 4 --output /srv/conductor/workspaces/export/load.json
 ```
 
 ```zsh
-ssh ubuntu@PUBLIC_IP sudo /opt/conductor/ops/deploy/compose.sh start worker
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP sudo /opt/conductor/ops/deploy/compose.sh start worker
 ```
 
 The M8b report, any time during the window:
 
 ```zsh
-ssh ubuntu@PUBLIC_IP sudo docker exec conductor-worker-1 python -m conductor deploy report --load-json /srv/conductor/workspaces/export/load.json --output /srv/conductor/workspaces/export/deploy-report.json
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP sudo docker exec conductor-worker-1 python -m conductor deploy report --load-json /srv/conductor/workspaces/export/load.json --output /srv/conductor/workspaces/export/deploy-report.json
 ```
 
 It counts issues received, runs started, repros attempted and succeeded, comments posted, total and per-run cost, and p50 and p95 run latency, and copies the load test's headline numbers. Every number comes from Postgres or the load JSON.
@@ -151,9 +155,24 @@ AWS_PROFILE=YOUR_PROFILE scripts/teardown.sh
 
 It exports every trajectory to `s3://BUCKET/trajectories` (content-hash keys, so a rerun uploads nothing new), writes the deploy report, downloads both to `results/m8b-STAMP/`, and asks you to type `destroy`. Then it lets Terraform delete the versioned bucket, runs `terraform destroy` (which asks again), and offers to delete the snapshots the daily policy took.
 
+## Update the running node
+
+The node pulls `git_ref` once at bootstrap. To roll out new code without Terraform, pull, rebuild the sandbox image as `ops/deploy/bootstrap.sh` does, and restart (the restart rebuilds the other images):
+
+```zsh
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP 'sudo git -C /opt/conductor pull'
+```
+
+```zsh
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP 'sudo docker build -t conductor-sandbox:local /opt/conductor/docker'
+```
+
+```zsh
+ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP 'sudo systemctl restart conductor'
+```
+
 ## Operating notes
 
-- Rotate a secret: update the SSM parameter, then `ssh ubuntu@PUBLIC_IP sudo systemctl restart conductor`.
-- The node pulls `git_ref` once at bootstrap. To update it, SSH in, `git -C /opt/conductor pull`, and restart the service.
+- Rotate a secret: update the SSM parameter, then `ssh -i SSH_KEY_PATH ubuntu@PUBLIC_IP sudo systemctl restart conductor`.
 - The worker container mounts the Docker socket to start sandboxes, so it is root on the node. ADR 0018 explains why this is accepted on a single node.
 - Postgres has no published port. Use `sudo docker exec -it conductor-postgres-1 psql -U conductor` on the node.

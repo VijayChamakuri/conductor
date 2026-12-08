@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The tool sandbox image installs `git` and `ca-certificates`, so GitHub triage can clone through the egress proxy; a sandbox test clones from GitHub under the triage allowlist and checks another host is refused.
+- `conductor bench load` builds its run settings from the process environment, so `CONDUCTOR_WORKSPACE_ROOT` is honored.
+- `ops/deploy/set-dry-run.sh on|off` changes the GitHub App dry run on the node without replacing the instance.
+- `docs/deploy.md` and `docs/github-app.md`: zsh-safe ssh quoting, `-i SSH_KEY_PATH`, `--profile AWS_PROFILE`, a 5-day cost example, a warning about user-data variables, and an "Update the running node" section.
 - The `vllm serve` command in `docs/rl.md` adds `--max-lora-rank 16`, `--max-model-len 4096`, `--enable-auto-tool-choice`, and `--tool-call-parser hermes`.
 
 ## [0.2.0] - 2026-12-06

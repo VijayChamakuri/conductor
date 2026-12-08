@@ -210,7 +210,7 @@ def test_cost_estimate_in_the_runbook_matches_the_script() -> None:
     assert spec is not None and spec.loader is not None
     cost = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cost)
-    rows = cost.estimate("t3.large", 40, 14)
+    rows = cost.estimate("t3.large", 40, 5)
     runbook = (ROOT / "docs" / "deploy.md").read_text(encoding="utf-8")
     for name, _, amount in rows:
         assert f"| {name} |" in runbook, name

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0010](0010-eval-suites-and-jobs.md).
 
 ## Context
 

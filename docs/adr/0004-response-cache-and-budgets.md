@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0012](0012-model-router.md): pre-call budget check and no zero price for Gemini.
 
 ## Context
 
@@ -54,8 +54,9 @@ record a call we already paid for.
 
 Unknown model ids are priced at the highest rate in the table ($10 / $50
 per million tokens, the top of the public Claude list on 2026-12-03).
-Under-counting would walk through the cap. Ollama, Groq, Gemini, and the
-fake provider are priced at $0 because Day 1 targets their free tiers. Their
+Under-counting would walk through the cap. Ollama, Groq, and the fake
+provider are priced at $0. Gemini and other models without a row need an explicit
+price (ADR 0012). Their
 step, token, and wall caps still apply. Add a row to `pricing.py` before
 pointing those providers at a paid tier.
 

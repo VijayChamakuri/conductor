@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes [ADR 0002](0002-python-first.md).
+Accepted. Supersedes [ADR 0002](0002-python-first.md). Extended by [ADR 0018](0018-single-node-ec2-deploy.md) (API token auth).
 
 ## Context
 
@@ -47,5 +47,5 @@ The event log itself is not in question. It stays the source of truth (ADR 0001)
 - Two languages in the repository, each with its own lint, typecheck, and test job in CI. The contract files and tests are what keeps them honest.
 - Running a task needs Postgres, the API, and at least one worker. `docker compose --profile api up -d --wait` starts the API; `docker compose up -d` alone still starts only Postgres. `--direct` keeps the single-process path for tests and the demo.
 - A run is no longer owned by the terminal that started it. Closing the terminal does not stop the run.
-- The API has no authentication. It binds to `127.0.0.1` by default and the compose file publishes it on localhost only. Authentication is a requirement before the GitHub App or a hosted playground.
+- Locally the API has no authentication and binds to `127.0.0.1`. [ADR 0018](0018-single-node-ec2-deploy.md) added bearer-token auth (`CONDUCTOR_API_TOKEN`) for the deployed node.
 - `RunStarted` is written in two places. `schemas/run_started.json` is the contract, and both writers are tested against it.

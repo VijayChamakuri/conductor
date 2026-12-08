@@ -32,7 +32,7 @@ def test_committed_results_report_only_separate_heldout_sets() -> None:
     ("path", "start"),
     [
         ("AGENTS.md", "| RL gain |"),
-        ("README.md", "- **RL gym (M7b done).**"),
+        ("README.md", "| M7 | RL pass@1"),
         ("CHANGELOG.md", "- M7b GPU run results."),
         ("evals/README.md", "M7b used separate held-out sets"),
     ],

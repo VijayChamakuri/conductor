@@ -2,10 +2,6 @@
 
 Conductor is an open-source durable runtime for AI agents, with an eval harness, and an RL gym. Every agent step is an event in Postgres. A crashed worker's run is picked up by another worker from the last committed step, without paying for completed model calls again. Tools run in fresh sandboxed containers, every run has dollar, token, and time budgets, and agents are scored on SWE-bench Lite with the official harness.
 
-The 2-minute demo:
-
-https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55
-
 ## Results
 
 SWE-bench Lite, 20 pinned instances x 3 seeds, graded by the official harness on x86 ([`evals/swebench-lite-20.json`](evals/swebench-lite-20.json)):
@@ -17,30 +13,47 @@ SWE-bench Lite, 20 pinned instances x 3 seeds, graded by the official harness on
 
 A 20-instance subset gives wide intervals, and these runs predate a fix to how rate-limit waits count against the time budget. See [docs/benchmarks.md](docs/benchmarks.md) for end reasons, caveats, and limitations.
 
-Runtime, each from its committed JSON:
-
-| Measure | Result | Source |
-| --- | --- | --- |
-| Worker-kill chaos through the API | 20/20 runs resumed by a second worker, 0 lost or duplicated steps | [`evals/chaos-worker.json`](evals/chaos-worker.json) |
-| Replay determinism | 20/20 recorded runs fold to identical state | [`evals/replay-determinism.json`](evals/replay-determinism.json) |
-| Load (Apple M2, fake provider) | 100/100 runs, 4 workers, 68.16 runs/s, p50 616.7 ms | [`evals/load.json`](evals/load.json) |
-| Load (AWS t3.large, fake provider) | 100/100 runs, 4 workers, 13.36 runs/s, p50 5006.6 ms | [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json) |
-| Live GitHub triage (one test repo) | 3 issues, 3 comments posted, 8 runs, 0.00551400 USD model spend | [`evals/deploy/m8b-report.json`](evals/deploy/m8b-report.json) |
-| Sandbox warm start (Apple M2, Docker Desktop) | no-op tool call p50 229.6 ms warm vs 301.4 ms cold | [`evals/warm-start.json`](evals/warm-start.json) |
-| CI eval gate (fake provider) | 20/20 tasks, $0, 1260 tokens | [`evals/baseline.json`](evals/baseline.json) |
+| Milestone | Measure | Result | Source |
+| --- | --- | --- | --- |
+| M0 | CI eval gate (fake provider) | 20/20 tasks, $0, 1260 tokens | [`evals/baseline.json`](evals/baseline.json) |
+| M1 | Retrieval recall@5 (BM25 + local hash embedding) | 1.0 on 4 queries | [`evals/retrieval-recall.json`](evals/retrieval-recall.json) |
+| M2 | Worker-kill chaos through the API | 20/20 runs resumed by a second worker, 0 lost or duplicated steps | [`evals/chaos-worker.json`](evals/chaos-worker.json) |
+| M2 | Replay determinism | 20/20 recorded runs fold to identical state | [`evals/replay-determinism.json`](evals/replay-determinism.json) |
+| M4 | Load (Apple M2, fake provider) | 100/100 runs, 4 workers, 68.16 runs/s, p50 616.7 ms | [`evals/load.json`](evals/load.json) |
+| M4 | Sandbox warm start (Apple M2, Docker Desktop) | no-op tool call p50 229.6 ms warm vs 301.4 ms cold | [`evals/warm-start.json`](evals/warm-start.json) |
+| M7 | RL pass@1, GRPO + LoRA | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points) | [`evals/rl/m7b/summary.json`](evals/rl/m7b/summary.json) |
+| M7 | Adapter served by vLLM through the router | seen 62.5% → 94.0%, unseen 67.5% → 74.2%; tool call not structured | [`evals/rl/m7b/vllm-eval.json`](evals/rl/m7b/vllm-eval.json), [`vllm-run.json`](evals/rl/m7b/vllm-run.json) |
+| M8 | Load (AWS t3.large, fake provider) | 100/100 runs, 4 workers, 13.36 runs/s, p50 5006.6 ms | [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json) |
+| M8 | Live GitHub triage | 3/3 planted issues triaged live on one test repo ([#1](https://github.com/VijayChamakuri/conductor-sandbox/issues/1), [#2](https://github.com/VijayChamakuri/conductor-sandbox/issues/2), [#3](https://github.com/VijayChamakuri/conductor-sandbox/issues/3)); 0.00551400 USD model spend over all 8 runs | [`evals/deploy/m8b-report.json`](evals/deploy/m8b-report.json) |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  CLI["CLI / MCP server"] --> API["API + orchestrator (TypeScript)"]
-  API --> PG[("Postgres: event log + job queue")]
-  Worker["Python workers"] -->|claim with SKIP LOCKED| PG
-  Worker --> Router["Model router: Anthropic, OpenAI, Gemini, OpenAI-compatible"]
-  Worker --> Sandbox["Sandbox: Docker or gVisor, egress proxy, warm pool"]
-  Worker --> OTel["OpenTelemetry: Tempo, Prometheus, Grafana"]
-  PG --> Viewer["Trace viewer and run diffs"]
+  CLI["CLI"] --> API
+  GH["GitHub App"] -->|webhook| API
+  MCPS["MCP server mode"] --> API
+  Eval["Eval runner"] -->|in-process loop, not the API| PG
+  subgraph AWS["Terraform on AWS: one EC2 node + S3"]
+    API["API + orchestrator (TypeScript)"] -->|runs, events, jobs| PG[("Postgres: event log, job queue, pgvector")]
+    Worker["Python workers"] -->|claim with SKIP LOCKED, append events| PG
+    Worker --> Router["Model router: Anthropic, OpenAI, Gemini, OpenAI-compatible"]
+    Worker --> Sandbox["Sandbox manager: Docker/gVisor, egress allowlist, warm pool; shell, file edit, HTTP, browser"]
+    Worker --> MCPC["MCP client: stdio tools, outside the sandbox"]
+    Worker --> Retrieval["Hybrid code retrieval: BM25 + pgvector"] --> PG
+    API --> OTel["OpenTelemetry Collector"]
+    Worker --> OTel
+    OTel --> Grafana["Tempo, Prometheus, Grafana"]
+    PG --> Viewer["Trace viewer (Next.js) with run diffs"]
+    PG --> Export["Parquet export"] --> S3[("Trajectory store: Parquet on S3")]
+  end
+  GRPO["GRPO trainer (LoRA)"] -->|episodes| PG
+  GRPO --> VLLM["vLLM-served checkpoint"] -->|openai_compat| Router
 ```
+
+![Grafana dashboard](docs/img/grafana-dashboard.png)
+
+The dashboard shows fake-provider demo data.
 
 How durability works:
 
@@ -96,15 +109,32 @@ uv run python scripts/swebench-results.py
 
 Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-lite`. `RUN_ID` is the workflow run's id. The last command rebuilds `evals/swebench-lite-20.json` and `docs/benchmarks.md`.
 
-## Roadmap
+## Status
 
-Done: the event-sourced runtime, the TypeScript API and Python workers, the model router, the sandbox, observability, and the SWE-bench Lite harness and results. [CHANGELOG.md](CHANGELOG.md) lists them by release, and [docs/adr](docs/adr) records the design decisions.
+| Milestone | Done |
+| --- | --- |
+| M0 | Event-sourced loop on Postgres, response cache, budgets, Docker sandbox, fake-provider eval gate (`v0.1.0`) |
+| M1 | Eval suites, paired bootstrap CI, flake reruns, hybrid retrieval |
+| M2 | TypeScript API and orchestrator, Python workers on a `SKIP LOCKED` queue, contract and property tests |
+| M3 | Model router: four adapters, structured output, retries, pre-call budget check, MCP server mode |
+| M4 | gVisor runtime, egress allowlist proxy, warm pool, browser tool |
+| M5 | OpenTelemetry to Tempo, Prometheus, and Grafana; run diffs |
+| M6 | SWE-bench Lite harness and two graded campaigns (`v0.2.0`) |
+| M7 | RL gym, GRPO + LoRA run on one GPU, vLLM serving check |
+| M8 | Terraform deploy to one EC2 node, GitHub App, playground, live window, teardown |
+| M9 | This README, the [docs site](https://vijaychamakuri.github.io/conductor/), ADR cleanup, `v0.3.0` |
 
-- **RL gym (M7b done).** Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points). vLLM serving and routing verified on GPU; agentic tool use with this adapter not verified ([ADR 0017](docs/adr/0017-vllm-serving-check.md)). [RL run guide](docs/rl.md) · [ADR 0016](docs/adr/0016-m7b-results.md)
+[CHANGELOG.md](CHANGELOG.md) lists changes by release, and [docs/adr](docs/adr/README.md) records the design decisions.
 
-In progress:
+## Limits
 
-- **AWS deploy and GitHub App (M8)**: in progress. M8a, built and tested at $0 with no AWS call: Terraform for one EC2 node with gVisor sandboxes behind Caddy, API token auth, a node-wide daily spend cap, a GitHub App that triages issues (dry run by default), a playground with per-user limits, a leaderboard page, and S3 trajectory export ([docs/deploy.md](docs/deploy.md), [ADR 0018](docs/adr/0018-single-node-ec2-deploy.md)). M8b, the live window on a few open-source repositories and its results, is in progress.
+- Live triage ran on one test repo with 3 bugs we planted; the blueprint wanted 3 to 5 open-source repos.
+- RL showed no transfer to unseen task families.
+- Agentic tool use with the RL adapter is not verified.
+- SWE-bench is 20 instances, so the CIs are wide, and those runs predate PR #16.
+- Firecracker was dropped; gVisor is verified only in CI.
+- The Grafana screenshot is fake-provider data.
+- The AWS load test used the fake provider.
 
 ## License
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted.
+Accepted. Records the results of [ADR 0015](0015-rl-gym.md); [ADR 0017](0017-vllm-serving-check.md) checks the same adapter under vLLM.
 
 ## Context
 

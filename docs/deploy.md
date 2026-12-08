@@ -1,6 +1,6 @@
 # Deploy on one EC2 node
 
-Milestone 8 runs Conductor on one AWS EC2 instance: the API and orchestrator, a worker, Postgres, the viewer's playground, the observability stack, and Caddy in front with automatic HTTPS. A GitHub App triages issues on a few repositories, the playground takes tasks from signed-in users, and `/leaderboard` serves the published results. The design and its trade-offs are in [ADR 0018](adr/0018-single-node-ec2-deploy.md). The GitHub App is in [github-app.md](github-app.md).
+Milestone 8 runs Conductor on one AWS EC2 instance: the API and orchestrator, a worker, Postgres, the viewer's playground, the observability stack, and Caddy in front with automatic HTTPS. A GitHub App triages issues on one test repo, the playground takes tasks from signed-in users, and `/leaderboard` serves the published results. The design and its trade-offs are in [ADR 0018](adr/0018-single-node-ec2-deploy.md). The GitHub App is in [github-app.md](github-app.md).
 
 Milestone 8a (this runbook, the Terraform, and the code) was built and tested for $0: nothing was applied and no AWS call was made. Milestone 8b is `scripts/deploy.sh`, the installs, a live window, and `scripts/teardown.sh`. Its results are in [M8b results](#m8b-results).
 

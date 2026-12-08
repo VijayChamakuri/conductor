@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0012](0012-model-router.md).
 
 ## Context
 

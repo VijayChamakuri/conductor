@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extends [ADR 0007](0007-eval-methodology.md). `eval_jobs` is kept apart from `run_jobs` by [ADR 0011](0011-typescript-api-python-workers.md).
 
 ## Context
 
@@ -16,7 +16,7 @@ Tasks stay JSON under `evaldata/tasks/<id>/`. `suite` is `core` when omitted. `c
 
 Each attempt is also written as `results/<stamp>/<run_id>.json` with schema `conductor.eval.run/v1`. `results/` stays gitignored. A measured file that should be cited is copied under `evals/` on purpose.
 
-SWE-bench Lite is a pinned list of 10 instance ids from `princeton-nlp/SWE-bench_Lite` revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`, chosen with seed 1. CI does not clone those repos. It grades a local fixture with FAIL_TO_PASS and PASS_TO_PASS. `conductor swebench estimate` prints a Haiku dollar ceiling from character counts and the price table. It does not call a model. Upstream images are linux/amd64. An arm64 Mac uses `--fixture`, or `--allow-emulation` on a machine that can run amd64 containers.
+SWE-bench Lite was a pinned list of 10 instance ids (Milestone 6 grew it to 20; see `docs/swebench.md`) from `princeton-nlp/SWE-bench_Lite` revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`, chosen with seed 1. CI does not clone those repos. It grades a local fixture with FAIL_TO_PASS and PASS_TO_PASS. `conductor swebench estimate` prints a Haiku dollar ceiling from character counts and the price table. It does not call a model. Upstream images are linux/amd64. An arm64 Mac uses `--fixture`, or `--allow-emulation` on a machine that can run amd64 containers.
 
 Retrieval is BM25 plus a local hash embedding stored in pgvector. No embedding API. `conductor retrieval eval` prints recall@k on a labeled set in this repo.
 

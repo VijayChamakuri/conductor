@@ -1,6 +1,8 @@
 # ADR 0014 · Observability with Tempo, Prometheus, and Grafana
 
-Status: accepted.
+## Status
+
+Accepted. Extends [ADR 0009](0009-opentelemetry.md) and replaces its Jaeger profile.
 
 ## Context
 

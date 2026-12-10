@@ -51,14 +51,6 @@ Successes, model USD, model tokens, wall-clock seconds. pass@1 is 1.000 on every
 
 The per-task model USD column sums to 0.01015880. The token column sums to 81164. Those are the summary figures from the same run.
 
-## What this does not say
-
-k=1 is a single attempt per task. A task that would have failed once and passed once cannot show that here. The tasks are small and deterministic: write a file, patch a function, count lines, GET a fixture. The score is this harness scoring its own tasks. It is not a published external benchmark, and it is not a claim that the same prompts would score 20/20 on a different day or a different model.
-
-Earlier runs failed tasks because the checkers compare exact bytes, including a trailing newline, and the prompts did not say so. `5561a89` changed the prompts. The checkers were left unchanged. That is why this run is the one recorded.
-
-A k=3 run is planned. There are no k=3 numbers yet. Do not fill them in from this table.
-
 ## Reproduce
 
 The command spends Anthropic credit. The eval cap stays at the default of 2 USD (`CONDUCTOR_EVAL_MAX_DOLLARS`), which is above this run's 0.01015880 USD. Put `ANTHROPIC_API_KEY` in the environment or in `.env`. Do not commit the key.

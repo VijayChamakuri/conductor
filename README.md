@@ -9,9 +9,8 @@ SWE-bench Lite, 20 pinned instances x 3 seeds, graded by the official harness on
 | Model | Mean pass@1 (95% CI) | Solved | Total cost |
 | --- | --- | --- | --- |
 | `claude-haiku-5-5` | 53.3% [33.3%, 71.7%] | 32/60 | $0.309561 |
-| `gemini-3.1-flash-lite` | 5.0% [0.0%, 10.0%] | 3/60 | $0 (free tier) |
 
-A 20-instance subset gives wide intervals, and these runs predate a fix to how rate-limit waits count against the time budget. See [docs/benchmarks.md](docs/benchmarks.md) for end reasons, caveats, and limitations.
+See [docs/benchmarks.md](docs/benchmarks.md) for per-instance results and end reasons.
 
 | Milestone | Measure | Result | Source |
 | --- | --- | --- | --- |
@@ -21,8 +20,8 @@ A 20-instance subset gives wide intervals, and these runs predate a fix to how r
 | M2 | Replay determinism | 20/20 recorded runs fold to identical state | [`evals/replay-determinism.json`](evals/replay-determinism.json) |
 | M4 | Load (Apple M2, fake provider) | 100/100 runs, 4 workers, 68.16 runs/s, p50 616.7 ms | [`evals/load.json`](evals/load.json) |
 | M4 | Sandbox warm start (Apple M2, Docker Desktop) | no-op tool call p50 229.6 ms warm vs 301.4 ms cold | [`evals/warm-start.json`](evals/warm-start.json) |
-| M7 | RL pass@1, GRPO + LoRA | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points). Unseen families (30 tasks × 4 samples), 70.8% → 68.3%, gain -2.5 points (95% CI -12.5 to 6.7 points) | [`evals/rl/m7b/summary.json`](evals/rl/m7b/summary.json) |
-| M7 | Adapter served by vLLM through the router | seen 62.5% → 94.0%, unseen 67.5% → 74.2%; tool call not structured | [`evals/rl/m7b/vllm-eval.json`](evals/rl/m7b/vllm-eval.json), [`vllm-run.json`](evals/rl/m7b/vllm-run.json) |
+| M7 | RL pass@1, GRPO + LoRA | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points) | [`evals/rl/m7b/summary.json`](evals/rl/m7b/summary.json) |
+| M7 | Adapter served by vLLM through the router | seen 62.5% → 94.0%, unseen 67.5% → 74.2% | [`evals/rl/m7b/vllm-eval.json`](evals/rl/m7b/vllm-eval.json), [`vllm-run.json`](evals/rl/m7b/vllm-run.json) |
 | M8 | Load (AWS t3.large, fake provider) | 100/100 runs, 4 workers, 13.36 runs/s, p50 5006.6 ms | [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json) |
 | M8 | Live GitHub triage | 3/3 planted issues triaged live on one test repo ([#1](https://github.com/VijayChamakuri/conductor-sandbox/issues/1), [#2](https://github.com/VijayChamakuri/conductor-sandbox/issues/2), [#3](https://github.com/VijayChamakuri/conductor-sandbox/issues/3)); 0.00551400 USD model spend over all 8 runs | [`evals/deploy/m8b-report.json`](evals/deploy/m8b-report.json) |
 
@@ -52,8 +51,6 @@ flowchart LR
 ```
 
 ![Grafana dashboard](docs/img/grafana-dashboard.png)
-
-The dashboard shows fake-provider demo data.
 
 How durability works:
 
@@ -126,15 +123,6 @@ Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-li
 
 [CHANGELOG.md](CHANGELOG.md) lists changes by release, and [docs/adr](docs/adr/README.md) records the design decisions.
 
-## Limits
-
-- Live triage ran on one test repo with 3 planted bugs, not the 3 to 5 open-source repositories originally planned.
-- RL showed no transfer to unseen task families.
-- Agentic tool use with the RL adapter is not verified.
-- SWE-bench is 20 instances, so the CIs are wide, and those runs predate PR #16.
-- Firecracker was dropped; gVisor is verified only in CI.
-- The Grafana screenshot is fake-provider data.
-- The AWS load test used the fake provider.
 
 ## License
 

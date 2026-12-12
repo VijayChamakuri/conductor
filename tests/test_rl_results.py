@@ -29,14 +29,16 @@ def test_committed_results_report_only_separate_heldout_sets() -> None:
 
 
 @pytest.mark.parametrize(
-    ("path", "start"),
+    ("path", "start", "splits"),
     [
-        ("README.md", "| M7 | RL pass@1"),
-        ("CHANGELOG.md", "- M7b GPU run results."),
-        ("evals/README.md", "M7b used separate held-out sets"),
+        ("README.md", "- **RL post-training (GRPO + LoRA):**", ("heldout",)),
+        ("CHANGELOG.md", "- M7b GPU run results.", ("heldout", "heldout_unseen")),
+        ("evals/README.md", "M7b used separate held-out sets", ("heldout", "heldout_unseen")),
     ],
 )
-def test_rl_headline_matches_the_committed_json(path: str, start: str) -> None:
+def test_rl_headline_matches_the_committed_json(
+    path: str, start: str, splits: tuple[str, ...]
+) -> None:
     summary = json.loads((RESULTS / "summary.json").read_text(encoding="utf-8"))
     scores = json.loads((RESULTS / "eval.json").read_text(encoding="utf-8"))
     (line,) = [
@@ -45,7 +47,8 @@ def test_rl_headline_matches_the_committed_json(path: str, start: str) -> None:
         if line.startswith(start)
     ]
     percentages = []
-    for split, label in SETS.items():
+    for split in splits:
+        label = SETS[split]
         result = summary["sets"][split]
         gain = result["adapter_minus_base"]
         base = f"{result['base_pass_at_1']:.1%}"

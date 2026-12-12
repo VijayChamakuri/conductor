@@ -105,16 +105,34 @@ def test_committed_benchmark_doc_matches_the_committed_json() -> None:
     assert "| 32/60 |" in text and "| 3/60 |" in text
 
 
+def test_readme_swebench_headline_matches_committed_json() -> None:
+    payload = json.loads((ROOT / "evals" / "swebench-lite-20.json").read_text(encoding="utf-8"))
+    haiku = payload["models"]["anthropic"]
+    solved = sum(row["resolved"] for row in haiku["attempts"])
+    total = len(haiku["attempts"])
+    low, high = haiku["ci_95"]
+    (line,) = [
+        line
+        for line in (ROOT / "README.md").read_text(encoding="utf-8").splitlines()
+        if line.startswith("- **SWE-bench Lite (`claude-haiku-5-5`):**")
+    ]
+    assert f"{haiku['mean_pass_at_1']:.1%} mean pass@1" in line
+    assert f"95% CI [{low:.1%}, {high:.1%}]" in line
+    assert f"{solved}/{total} solved" in line
+    instances, seeds = len(payload["instance_ids"]), len(payload["seeds"])
+    assert f"{instances} pinned instances \N{MULTIPLICATION SIGN} {seeds} seeds" in line
+    assert f"${haiku['total_cost_usd']}" in line
+    assert "evals/swebench-lite-20.json" in line
+
+
 def test_campaign_folder_names_have_one_source() -> None:
     assert CAMPAIGNS is CAMPAIGN_DIRS
     assert CAMPAIGN_DIRS == {"gemini": "gemini-3.1-flash-lite", "anthropic": "haiku"}
     for name in CAMPAIGN_DIRS.values():
         assert (ROOT / "evals" / "swebench" / name / "campaign.json").is_file()
     docs = (ROOT / "docs" / "swebench.md").read_text(encoding="utf-8")
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
     for name in CAMPAIGN_DIRS.values():
         assert f"--output-dir evals/swebench/{name}" in docs
-        assert f"--output-dir evals/swebench/{name}" in readme
 
 
 def test_generate_warns_about_a_folder_the_results_script_will_not_read() -> None:

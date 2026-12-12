@@ -1,29 +1,41 @@
 # Conductor
 
-Conductor is an open-source durable runtime for AI agents, with an eval harness, and an RL gym. Every agent step is an event in Postgres. A crashed worker's run is picked up by another worker from the last committed step, without paying for completed model calls again. Tools run in fresh sandboxed containers, every run has dollar, token, and time budgets, and agents are scored on SWE-bench Lite with the official harness.
+Durable Postgres-backed runtime for AI agents with sandboxed tool execution, a SWE-bench eval harness, and a GRPO RL gym.
 
 ## Results
 
-SWE-bench Lite, 20 pinned instances x 3 seeds, graded by the official harness on x86 ([`evals/swebench-lite-20.json`](evals/swebench-lite-20.json)):
+- **SWE-bench Lite (`claude-haiku-5-5`):** 53.3% mean pass@1 (95% CI [33.3%, 71.7%], 32/60 solved, n = 60 attempts across 20 pinned instances × 3 seeds), total cost $0.30956090; graded by the official SWE-bench harness on GitHub Actions x86, sequential generation in a Docker sandbox without repo test dependencies, single-model measurement with no baseline beaten ([`evals/swebench-lite-20.json`](evals/swebench-lite-20.json)).
+- **RL post-training (GRPO + LoRA):** Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points) over the `Qwen/Qwen2.5-Coder-1.5B-Instruct` base model; 200 training steps on Lambda Cloud 1x NVIDIA RTX A6000 48 GB, sequential scoring in Docker ([`evals/rl/m7b/summary.json`](evals/rl/m7b/summary.json), [`eval.json`](evals/rl/m7b/eval.json), [`run.json`](evals/rl/m7b/run.json)).
+- **AWS load test:** 100/100 runs completed (0 failed, 0 lost steps, 0 duplicated steps), 13.36 runs/s, latency p50 5006.6 ms, p95 6180.9 ms, 7.483 s wall; single-node measurement with no external baseline on Linux x86_64 (`Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz`, 2 cores), 4 workers × 1 concurrency, fake provider, local sandbox ([`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json)).
 
-| Model | Mean pass@1 (95% CI) | Solved | Total cost |
-| --- | --- | --- | --- |
-| `claude-haiku-5-5` | 53.3% [33.3%, 71.7%] | 32/60 | $0.309561 |
+Full tables, unseen-family RL results, caveats, and additional committed measurements are in [BENCHMARKS.md](BENCHMARKS.md) and [docs/benchmarks.md](docs/benchmarks.md).
 
-See [docs/benchmarks.md](docs/benchmarks.md) for per-instance results and end reasons.
+## Quickstart
 
-| Milestone | Measure | Result | Source |
-| --- | --- | --- | --- |
-| M0 | CI eval gate (fake provider) | 20/20 tasks, $0, 1260 tokens | [`evals/baseline.json`](evals/baseline.json) |
-| M1 | Retrieval recall@5 (BM25 + local hash embedding) | 1.0 on 4 queries | [`evals/retrieval-recall.json`](evals/retrieval-recall.json) |
-| M2 | Worker-kill chaos through the API | 20/20 runs resumed by a second worker, 0 lost or duplicated steps | [`evals/chaos-worker.json`](evals/chaos-worker.json) |
-| M2 | Replay determinism | 20/20 recorded runs fold to identical state | [`evals/replay-determinism.json`](evals/replay-determinism.json) |
-| M4 | Load (Apple M2, fake provider) | 100/100 runs, 4 workers, 68.16 runs/s, p50 616.7 ms | [`evals/load.json`](evals/load.json) |
-| M4 | Sandbox warm start (Apple M2, Docker Desktop) | no-op tool call p50 229.6 ms warm vs 301.4 ms cold | [`evals/warm-start.json`](evals/warm-start.json) |
-| M7 | RL pass@1, GRPO + LoRA | Seen families (50 tasks × 4 samples), 67.5% → 93.0%, gain +25.5 points (95% CI 15.5 to 36.5 points) | [`evals/rl/m7b/summary.json`](evals/rl/m7b/summary.json) |
-| M7 | Adapter served by vLLM through the router | seen 62.5% → 94.0%, unseen 67.5% → 74.2% | [`evals/rl/m7b/vllm-eval.json`](evals/rl/m7b/vllm-eval.json), [`vllm-run.json`](evals/rl/m7b/vllm-run.json) |
-| M8 | Load (AWS t3.large, fake provider) | 100/100 runs, 4 workers, 13.36 runs/s, p50 5006.6 ms | [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json) |
-| M8 | Live GitHub triage | 3/3 planted issues triaged live on one test repo ([#1](https://github.com/VijayChamakuri/conductor-sandbox/issues/1), [#2](https://github.com/VijayChamakuri/conductor-sandbox/issues/2), [#3](https://github.com/VijayChamakuri/conductor-sandbox/issues/3)); 0.00551400 USD model spend over all 8 runs | [`evals/deploy/m8b-report.json`](evals/deploy/m8b-report.json) |
+Requires [uv](https://docs.astral.sh/uv/) and Docker. No API key is needed: the fake provider is scripted and costs nothing.
+
+```zsh
+git clone https://github.com/VijayChamakuri/conductor.git
+cd conductor
+uv sync --all-groups
+docker compose up -d --wait
+uv run conductor run "Create hello.txt" --provider fake --model fake-model --direct
+```
+
+The last command drives the run in-process and prints its event log. To go through the TypeScript API and a worker instead:
+
+```zsh
+docker compose --profile api up -d --wait
+uv run conductor worker --id w1
+```
+
+In a second terminal:
+
+```zsh
+uv run conductor run "Create hello.txt" --provider fake --model fake-model
+```
+
+Recorded demo: [walkthrough video](https://github.com/user-attachments/assets/f2425e95-93c4-47a7-a371-5d8ec8a27b55) · [Docs site](https://vijaychamakuri.github.io/conductor/)
 
 ## Architecture
 
@@ -58,72 +70,14 @@ How durability works:
 - **Jobs are resumable.** Jobs are leased from Postgres, and an expired lease is requeued for another worker ([ADR 0011](docs/adr/0011-typescript-api-python-workers.md)).
 - **Provider limits don't fail a run.** Provider errors are retried with backoff, and a run that hits a daily quota pauses until the quota resets ([ADR 0012](docs/adr/0012-model-router.md), [docs/swebench.md](docs/swebench.md)).
 
-## Quickstart
+## Documentation
 
-On a Mac with [uv](https://docs.astral.sh/uv/) and Docker Desktop. No API key is needed: the fake provider is scripted and costs nothing.
-
-```zsh
-git clone https://github.com/VijayChamakuri/conductor.git
-cd conductor
-uv sync --all-groups
-docker compose up -d --wait
-uv run conductor run "Create hello.txt" --provider fake --model fake-model --direct
-```
-
-The last command drives the run in-process and prints its event log. To go through the API and a worker instead, start them:
-
-```zsh
-docker compose --profile api up -d --wait
-uv run conductor worker --id w1
-```
-
-and in a second terminal:
-
-```zsh
-uv run conductor run "Create hello.txt" --provider fake --model fake-model
-```
-
-Setup with a real provider, the full CLI, budgets, the sandbox, and development checks are in [docs/usage.md](docs/usage.md).
-
-## Reproduce the SWE-bench results
-
-Generating Haiku predictions costs real money, capped at the ceiling shown by `conductor swebench estimate`. Gemini runs on a free-tier key in `.env`. The full guide is [docs/swebench.md](docs/swebench.md). Campaigns must use exactly these output folders, which are the ones the results script reads.
-
-```zsh
-docker compose up -d --wait
-docker build -t conductor-sandbox:local docker
-uv run --extra swebench conductor swebench generate --provider gemini --model gemini-3.1-flash-lite --instances 20 --seeds 3 --eval-max-dollars 0 --wait --output-dir evals/swebench/gemini-3.1-flash-lite
-uv run --extra swebench conductor swebench generate --provider anthropic --model claude-haiku-5-5 --instances 20 --seeds 3 --eval-max-dollars 3.00 --wait --output-dir evals/swebench/haiku
-```
-
-Commit and push the predictions, then grade each model and seed on GitHub's x86 runners and download each report:
-
-```zsh
-gh workflow run swebench-grade.yml --ref BRANCH_NAME -f predictions=evals/swebench/haiku/seed-1/predictions.jsonl
-scripts/swebench-download.sh RUN_ID haiku/seed-1
-uv run python scripts/swebench-results.py
-```
-
-Repeat the dispatch and download for seeds 2 and 3, and for `gemini-3.1-flash-lite`. `RUN_ID` is the workflow run's id. The last command rebuilds `evals/swebench-lite-20.json` and `docs/benchmarks.md`.
-
-## Status
-
-| Milestone | Done |
-| --- | --- |
-| M0 | Event-sourced loop on Postgres, response cache, budgets, Docker sandbox, fake-provider eval gate (`v0.1.0`) |
-| M1 | Eval suites, paired bootstrap CI, flake reruns, hybrid retrieval |
-| M2 | TypeScript API and orchestrator, Python workers on a `SKIP LOCKED` queue, contract and property tests |
-| M3 | Model router: four adapters, structured output, retries, pre-call budget check, MCP server mode |
-| M4 | gVisor runtime, egress allowlist proxy, warm pool, browser tool |
-| M5 | OpenTelemetry to Tempo, Prometheus, and Grafana; run diffs |
-| M6 | SWE-bench Lite harness and two graded campaigns (`v0.2.0`) |
-| M7 | RL gym, GRPO + LoRA run on one GPU, vLLM serving check |
-| M8 | Terraform deploy to one EC2 node, GitHub App, playground, live window, teardown |
-| M9 | This README, the [docs site](https://vijaychamakuri.github.io/conductor/), ADR cleanup, `v0.3.0` |
-
-[CHANGELOG.md](CHANGELOG.md) lists changes by release, and [docs/adr](docs/adr/README.md) records the design decisions.
-
+- [Usage, CLI, providers, and budgets](docs/usage.md)
+- [SWE-bench Lite reproduction guide](docs/swebench.md) and [per-model results](docs/benchmarks.md)
+- [RL gym and GRPO training](docs/rl.md)
+- [Single-node AWS deploy](docs/deploy.md)
+- [Architecture decision records](docs/adr/README.md), [CHANGELOG.md](CHANGELOG.md), and [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
-Apache-2.0. Copyright 2026 Vijay Chamakuri.
+Apache-2.0. See [LICENSE](LICENSE).

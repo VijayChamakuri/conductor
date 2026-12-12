@@ -1,121 +1,61 @@
 # Benchmarks
 
-This file records runs that were actually executed. It is not a leaderboard, and it is not the CI gate. CI compares a fake-provider run with [evals/baseline.json](evals/baseline.json). The numbers below are one Anthropic run.
+Every number below is copied directly from a committed result file under `evals/`. For full SWE-bench per-model breakdowns and end reasons, see [docs/benchmarks.md](docs/benchmarks.md).
 
-## Run
+## SWE-bench Lite
 
-| | |
-| --- | --- |
-| When | 2026-12-04, results file `results/eval-20261204T082748Z.json` (gitignored; this page is the record) |
-| Where | an Apple M2 Mac |
-| Commit | `5561a89` (`State exact file bytes, including trailing newlines, in task prompts.`) |
-| Provider | `anthropic` |
-| Model | `claude-haiku-5-5` |
-| Sandbox | `docker` |
-| k | 1 |
-| Cache | `--no-cache`, 0 cached attempts |
-| Solved | 20/20 |
-| Mean pass@1 | 1.000 |
-| Billed USD | 0.01015880 |
-| Cost per solved task USD | 0.00050794 |
-| Model tokens | 81164 |
+- **Source:** [`evals/swebench-lite-20.json`](evals/swebench-lite-20.json), [`evals/swebench/haiku/campaign.json`](evals/swebench/haiku/campaign.json)
+- **Baseline:** single-model evaluation on the pinned subset (no external baseline beaten). Both committed campaigns (`claude-haiku-5-5` and `gemini-3.1-flash-lite`) are in [`evals/swebench-lite-20.json`](evals/swebench-lite-20.json) and [docs/benchmarks.md](docs/benchmarks.md).
+- **Conditions:** `princeton-nlp/SWE-bench_Lite` (`test` split, revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`), 20 pinned instances (`sampling_seed: 1`) × 3 seeds (`n = 60` attempts); sequential patch generation in a Docker sandbox without repository test dependencies; per-attempt limits `max_steps: 20`, `max_tokens: 150000`, `max_output_tokens: 4096`, `max_wall_seconds: 120`; graded by the official SWE-bench harness on GitHub Actions x86; 10,000 instance-level bootstrap resamples (`seed: 1`).
 
-`5561a89` is on the Day 2 branch. It was squash-merged to `main` as `06eadfa`. The runtime and the task files at `5561a89` match `main`.
+| Model | Per-seed pass@1 | Mean pass@1 (95% CI) | Solved | Total cost | Cost / solved | Mean / p95 calls | Elapsed campaign time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `claude-haiku-5-5` | seed 1: 55.0% (11/20), seed 2: 50.0% (10/20), seed 3: 55.0% (11/20) | 53.3% [33.3%, 71.7%] | 32/60 | $0.30956090 | $0.009673778125 | 8.25 / 14 | 2007.590204 s |
 
-## Per task
+Reproduction steps are in [docs/swebench.md](docs/swebench.md).
 
-Successes, model USD, model tokens, wall-clock seconds. pass@1 is 1.000 on every row because each task had one attempt and it passed. Cost per solved task is the billed total divided by 20.
+## RL post-training (GRPO + LoRA)
 
-| task | successes | model USD | tokens | wall s |
-| --- | ---: | ---: | ---: | ---: |
-| append-line | 1/1 | 0.00052270 | 4239 | 3.226 |
-| copy-note | 1/1 | 0.00054730 | 4325 | 4.267 |
-| count-lines | 1/1 | 0.00074900 | 5958 | 5.921 |
-| fix-add | 1/1 | 0.00065510 | 4915 | 4.663 |
-| fix-reverse | 1/1 | 0.00066970 | 4973 | 4.373 |
-| fix-slice | 1/1 | 0.00069350 | 5079 | 4.595 |
-| http-health | 1/1 | 0.00074730 | 6041 | 4.134 |
-| json-name | 1/1 | 0.00049050 | 4117 | 2.666 |
-| list-files | 1/1 | 0.00051350 | 4183 | 3.596 |
-| make-json | 1/1 | 0.00032120 | 2664 | 1.854 |
-| multiply-shell | 1/1 | 0.00031800 | 2676 | 1.936 |
-| nested-path | 1/1 | 0.00032490 | 2685 | 2.312 |
-| patch-typo | 1/1 | 0.00052330 | 4233 | 2.742 |
-| shell-printf | 1/1 | 0.00029920 | 2588 | 1.612 |
-| sort-names | 1/1 | 0.00049520 | 4188 | 2.941 |
-| strip-comment | 1/1 | 0.00052340 | 4194 | 3.159 |
-| sum-numbers | 1/1 | 0.00053080 | 4260 | 3.623 |
-| two-files | 1/1 | 0.00039740 | 2978 | 2.298 |
-| word-count | 1/1 | 0.00051560 | 4200 | 2.760 |
-| write-hello | 1/1 | 0.00032120 | 2668 | 1.735 |
+- **Source:** [`evals/rl/m7b/summary.json`](evals/rl/m7b/summary.json), [`evals/rl/m7b/eval.json`](evals/rl/m7b/eval.json), [`evals/rl/m7b/run.json`](evals/rl/m7b/run.json)
+- **Baseline:** unadapted `Qwen/Qwen2.5-Coder-1.5B-Instruct` evaluated on the same tasks and seed.
+- **Conditions:** `Lambda Cloud 1x NVIDIA RTX A6000 48 GB`, 200 training steps (`train_seconds: 9056.022`, `total_wall_seconds: 10227`, `compute_usd_script_wall: 3.1`), `sequential in Docker` scoring (`scoring_seconds_per_completion: 1.1117`), `k = 4` samples per task (`seed: 1`), paired task bootstrap (`10000` resamples, `seed: 1`). Seen and unseen held-out splits are reported separately and never pooled.
 
-The per-task model USD column sums to 0.01015880. The token column sums to 81164. Those are the summary figures from the same run.
+| Held-out split | Sample size | Base pass@1 | Adapter pass@1 | Gain, points (95% CI) |
+| --- | --- | --- | --- | --- |
+| Seen families (`heldout`) | 50 tasks × 4 samples (200 per model) | 67.5% (135/200) | 93.0% (186/200) | +25.5 [15.5, 36.5] |
+| Unseen families (`heldout_unseen`) | 30 tasks × 4 samples (120 per model) | 70.8% (85/120) | 68.3% (82/120) | -2.5 [-12.5, 6.7] |
 
-## Reproduce
+The seen-family gain does not transfer to unseen families: the unseen-family 95% CI spans zero, so the adapter does not beat the base model on unseen families.
 
-The command spends Anthropic credit. The eval cap stays at the default of 2 USD (`CONDUCTOR_EVAL_MAX_DOLLARS`), which is above this run's 0.01015880 USD. Put `ANTHROPIC_API_KEY` in the environment or in `.env`. Do not commit the key.
+## Load tests (fake provider)
 
-```zsh
-docker build -t conductor-sandbox:local docker
-uv run conductor eval run --provider anthropic --model claude-haiku-5-5 --sandbox docker --k 1 --concurrency 1 --no-cache
-uv run conductor eval report EVAL_JSON
-```
+- **Sources:** [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json), [`evals/load.json`](evals/load.json)
+- **Baseline:** single-node throughput and latency measurements (no external baseline).
+- **Conditions:** `conductor bench load --runs 100 --workers 4`, `fake` provider, `local` sandbox, 4 workers × 1 worker concurrency, `n = 100` runs; latency measured from `runs.created_at` to `RunCompleted` on the database clock.
 
-`EVAL_JSON` is the `json:` path the run prints. `results/` is gitignored. Paste a new run here only after you have executed it. A manual GitHub Action, `Anthropic eval`, runs the same command and does not start on pull requests or on pushes to `main`.
+| Hardware | Completed | Failed | Lost / duplicated steps | Wall time | Throughput | p50 latency | p95 latency | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Linux x86_64 (`Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz`, 2 cores, 8195866624 B RAM) | 100/100 | 0 | 0 / 0 | 7.483 s | 13.36 runs/s | 5006.6 ms | 6180.9 ms | [`evals/deploy/m8b-load.json`](evals/deploy/m8b-load.json) |
+| macOS arm64 (`Apple M2`, 8 cores, 8589934592 B RAM) | 100/100 | 0 | 0 / 0 | 1.467 s | 68.16 runs/s | 616.7 ms | 972.1 ms | [`evals/load.json`](evals/load.json) |
 
-The same run also writes one file per attempt, `results/<stamp>/<run_id>.json`, schema `conductor.eval.run/v1`. The summary JSON has `runs_dir` pointing at that directory. The CLI prints it as `runs:`. Those files are gitignored with the rest of `results/`.
+## Sandbox warm start
 
-## SWE-bench Lite subset
+- **Source:** [`evals/warm-start.json`](evals/warm-start.json)
+- **Baseline:** cold Docker container start (`n = 50`, p50 `301.4 ms`, p95 `315.6 ms`, min `285.7 ms`, max `329.2 ms`).
+- **Conditions:** `conductor bench warm-start --n 50 --runtime docker`, `macOS-27.3-arm64-arm-64bit` (`Apple M2`, 8 cores, Docker `29.10.1 linux/arm64`), `conductor-sandbox:local`, sequential round trip of a no-op shell command, `n = 50` cold vs `n = 50` warm (`served_from_pool: 50`).
 
-Not a measured score. No model was called.
+| Mode | n | p50 | p95 | min | max | p50 speedup |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cold | 50 | 301.4 ms | 315.6 ms | 285.7 ms | 329.2 ms | baseline |
+| Warm pool | 50 | 229.6 ms | 242.3 ms | 221.1 ms | 269.9 ms | 1.31× |
 
-Pinned: dataset `princeton-nlp/SWE-bench_Lite`, revision `6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2`, 10 instance ids in `src/conductor/swebench/pinned.json`, seed 1. The full Lite test split is 300. Ten keeps the bootstrap defined and the ceiling small.
+## Durable recovery and replay determinism
 
-`conductor swebench estimate` on this tree, model `claude-haiku-5-5`, 8 steps, output cap 1024:
+- **Sources:** [`evals/chaos-worker.json`](evals/chaos-worker.json), [`evals/replay-determinism.json`](evals/replay-determinism.json)
+- **Baseline:** exact-once, zero-loss recovery invariant (no external baseline).
+- **Conditions:** scripted fake provider; worker-kill chaos runs `n = 20` runs (`seed: 1`, `lease_seconds: 2.0`, 2 workers through the API, killing a worker mid-run across `model`, `model-responded`, `tool`, and `observation` points); replay determinism folds `n = 20` recorded runs.
 
-| | |
-| --- | --- |
-| Input tokens ceiling | 76896 |
-| Output tokens ceiling | 81920 |
-| USD ceiling | 0.04864960 |
-
-That is an upper bound. Each of the 8 steps is assumed to resend the problem (characters divided by 4) and to emit the full output cap. It is not a bill.
-
-Pass rate: not measured.
-
-Upstream SWE-bench images are linux/amd64. This machine's fixture path does not use them. On an arm64 Mac, `conductor swebench run` without `--fixture` refuses to pull an image unless `--allow-emulation` is set. CI grades the fixture only.
-
-```zsh
-uv run conductor swebench estimate
-uv run conductor swebench run --fixture
-```
-
-## Retrieval
-
-Measured on this tree with `conductor retrieval eval`. No embedding API. Embeddings are a local hash, dimension 32, stored in pgvector. The ranker is BM25 mixed with cosine similarity.
-
-| | |
-| --- | --- |
-| k | 5 |
-| Queries | 4 |
-| recall@5 | 1.000 |
-| Embedder | `local-hash-dim-32` |
-
-Copy of the JSON: [evals/retrieval-recall.json](evals/retrieval-recall.json).
-
-```zsh
-docker compose up -d
-uv run conductor retrieval eval
-```
-
-## Tau and triage
-
-Not measured with a model. `tau` and `triage` are extra suites. The default `eval run` still loads `core` (the 20 tasks above). Gold scripts for the new suites pass their checkers in pytest. That is a harness check, not a score.
-
-```zsh
-uv run conductor eval run --provider fake --sandbox docker --suite tau --k 1
-uv run conductor eval run --provider fake --sandbox docker --suite triage --k 1
-uv run conductor eval compare BASELINE_JSON CANDIDATE_JSON --significance
-```
-
-`--significance` fails only when the paired bootstrap 95% interval shows a pass-rate drop or a per-task cost rise. The default compare, used by CI, still fails if any previously passing task drops.
+| Check | Sample size | Result | Source |
+| --- | --- | --- | --- |
+| Worker-kill chaos | 20 runs (`seed: 1`, `lease_seconds: 2.0`) | 20/20 resumed (`attempts: 2` each), 0 lost steps, 0 duplicated steps | [`evals/chaos-worker.json`](evals/chaos-worker.json) |
+| Replay determinism | 20 recorded runs | 20/20 fold to identical state hash (0 split mismatches, 0 problems) | [`evals/replay-determinism.json`](evals/replay-determinism.json) |
